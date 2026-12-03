@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/* dark: chỉ bật khi <html> có class "dark" (do ThemeProvider đặt), không tự theo hệ điều hành */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Bộ màu giống canvas thiết kế. Chế độ sáng là mặc định, .dark ghi đè. */
+:root {
+  --bg: #f5f7fa;
+  --nav: #ffffff;
+  --inset: #eef1f5;
+  --drop: #f8fafd;
+  --info-weak: #f0f5ff;
+  --info: #e8f0fe;
+  --card: #ffffff;
+  --raised: #edf0f4;
+  --accent-weak: #e3edff;
+  --line: #e3e7ed;
+  --border: #d0d7de;
+  --border-strong: #b6c0cc;
+  --border-muted: #9aa4b0;
+  --accent-line: #b7cff5;
+  --muted: #5e6a78;
+  --text-2: #424b55;
+  --text: #1f2328;
+  --accent-text: #1d5fbf;
+  --accent: #2563c9;
+  --accent-hover: #1a4fa0;
+  --on-accent: #ffffff;
+  --warn: #a65207;
+  --warn-weak: #fff4e5;
+  --warn-line: #f0c48a;
+  --on-warn: #ffffff;
+  --danger: #b42318;
+  --danger-weak: #fdecec;
+  --danger-line: #f2b8b5;
+  --ok: #1a7f37;
+  --ok-weak: #e6f4ea;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0d1117;
+  --nav: #0a0e14;
+  --inset: #0f141b;
+  --drop: #121821;
+  --info-weak: #121b28;
+  --info: #122033;
+  --card: #151b23;
+  --raised: #1b2330;
+  --accent-weak: #17263d;
+  --line: #232c38;
+  --border: #2b3544;
+  --border-strong: #3a4556;
+  --border-muted: #4a5566;
+  --accent-line: #2c4466;
+  --muted: #8d99a7;
+  --text-2: #aeb9c5;
+  --text: #e6edf3;
+  --accent-text: #cfe1ff;
+  --accent: #6ca6ff;
+  --accent-hover: #9cc3ff;
+  --on-accent: #0a1424;
+  --warn: #f2a65a;
+  --warn-weak: #2e2216;
+  --warn-line: #5a4126;
+  --on-warn: #1a1206;
+  --danger: #ffb4ae;
+  --danger-weak: #33191a;
+  --danger-line: #5a3634;
+  --ok: #7ee2a0;
+  --ok-weak: #14291c;
+  color-scheme: dark;
+}
+
+/* Cho Tailwind biết các màu trên: bg-card, text-muted, border-line, bg-accent... */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-nav: var(--nav);
+  --color-inset: var(--inset);
+  --color-drop: var(--drop);
+  --color-info-weak: var(--info-weak);
+  --color-info: var(--info);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-accent-weak: var(--accent-weak);
+  --color-line: var(--line);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-muted: var(--border-muted);
+  --color-accent-line: var(--accent-line);
+  --color-muted: var(--muted);
+  --color-text-2: var(--text-2);
+  --color-text: var(--text);
+  --color-accent-text: var(--accent-text);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-warn: var(--warn);
+  --color-warn-weak: var(--warn-weak);
+  --color-warn-line: var(--warn-line);
+  --color-on-warn: var(--on-warn);
+  --color-danger: var(--danger);
+  --color-danger-weak: var(--danger-weak);
+  --color-danger-line: var(--danger-line);
+  --color-ok: var(--ok);
+  --color-ok-weak: var(--ok-weak);
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+  }
+  a {
+    @apply text-accent hover:text-accent-hover;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
