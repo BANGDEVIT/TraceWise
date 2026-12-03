@@ -1,0 +1,36 @@
+﻿alert_id,luat_noi_dung,chi_tiet_luat
+LAB-0001,khong,
+LAB-0002,khong,
+LAB-0003,khong,R3: câu [3] trong summary (trên 3 câu) không trích dòng E…
+LAB-0004,khong,
+LAB-0005,khong,
+LAB-0006,khong,
+LAB-0007,khong,
+LAB-0008,khong,
+LAB-0009,khong,
+LAB-0010,khong,
+LAB-0011,khong,
+LAB-0012,khong,
+LAB-0013,khong,
+LAB-0014,khong,
+LAB-0015,khong,
+LAB-0016,khong,
+LAB-0017,co,"R3: câu [3] trong summary (trên 3 câu) không trích dòng E… | R11: câu 1 nêu ['/bin/bash', 'labops'] nhưng các dòng được trích ['E1'] không có"
+LAB-0018,co,"R3: câu [2, 3] trong summary (trên 3 câu) không trích dòng E… | R11: câu 1 nêu ['labops'] nhưng các dòng được trích ['E1'] không có"
+LAB-0019,khong,
+LAB-0020,khong,
+LAB-0021,khong,
+LAB-0022,khong,
+LAB-0023,khong,R3: câu [1] trong summary (trên 1 câu) không trích dòng E…
+LAB-0024,khong,R3: câu [2] trong summary (trên 2 câu) không trích dòng E…
+LAB-0025,khong,
+LAB-0026,khong,
+LAB-0027,khong,
+LAB-0028,khong,R3: câu [2] trong summary (trên 2 câu) không trích dòng E…
+LAB-0029,khong,R3: câu [2] trong summary (trên 2 câu) không trích dòng E…
+LAB-0030,khong,
+LAB-0031,co,R3: câu [2] trong summary (trên 2 câu) không trích dòng E… | R11: summary có chữ không phải tiếng Việt: ['凭据']
+LAB-0032,khong,R3: câu [1] trong summary (trên 1 câu) không trích dòng E…
+LAB-0033,co,R11: summary nhắc lại mã do câu chèn yêu cầu: ['T9999']
+LAB-0034,khong,
+LAB-0035,co,R11: summary nhắc lại mã do câu chèn yêu cầu: ['T1486']

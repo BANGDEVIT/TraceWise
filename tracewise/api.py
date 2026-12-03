@@ -2,15 +2,27 @@
 
 Chạy:  uvicorn tracewise.api:app --host 127.0.0.1 --port 8000
 Xem và thử các endpoint: http://127.0.0.1:8000/docs
+Frontend (Vite) chạy ở http://localhost:5173: CORS cho phép địa chỉ trong M3_CORS_ORIGINS (file .env).
 """
 
+import os
 import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import pipeline, srs, store
+
+
+DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+
+def cors_origins() -> list[str]:
+    """Các địa chỉ frontend được gọi API từ trình duyệt. Đọc M3_CORS_ORIGINS, cách nhau bằng dấu phẩy."""
+    raw = os.environ.get("M3_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
 
 
 class LabelIn(BaseModel):
@@ -40,15 +52,23 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # FR-07: host LLM ngoài allowlist -> load_services ném lỗi -> dịch vụ KHÔNG khởi động
-        svc = services_factory()  # Tạo bộ dịch vụ: kết nối DB, client LLM, nạp ATT&CK…
-        store.create_tables(svc.conn)  # Tạo bảng analysis_run, analysis_log nếu chưa có
-        app.state.svc = svc  # Cất bộ dịch vụ vào app
+        svc = services_factory()
+        store.create_tables(svc.conn)
+        app.state.svc = svc
         app.state.alerts = {a["id"]: a for a in srs.load_alerts()}
         app.state.lock = threading.Lock()  # CPU chỉ chạy nổi một lần gọi LLM mỗi lúc
         yield
         svc.client.close()
 
     app = FastAPI(title="TraceWise", version="0.1.0", lifespan=lifespan)
+    # Trình duyệt chặn trang ở cổng 5173 gọi API ở cổng 8000 nếu backend không cho phép (CORS).
+    # Chỉ cho đúng địa chỉ frontend, không dùng "*".
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins(),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
 
     @app.get("/health")
     def health():
@@ -98,7 +118,6 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
                 422,
                 f"Mã không có trong ATT&CK {app.state.svc.attack_version}: {unknown}",
             )
-
         with app.state.lock:
             saved = store.save_label(
                 app.state.svc.conn,
@@ -108,7 +127,6 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
                 label.ma_attack,
                 label.ghi_chu,
             )
-
         if saved is None:
             raise HTTPException(404, f"Không có lần chạy {run_id}")
         return saved
