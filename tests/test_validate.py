@@ -294,6 +294,79 @@ def teacher_ctx(alert_id, candidates):
     )
 
 
+# ---------- luật 11: kiểm nội dung tóm tắt, dùng đầu ra THẬT của Qwen (lượt lab35_a, 26/11/2026) ----------
+def r11_details(alert_id, summary, techniques=(), candidates=("T1548.003",)):
+    """Chạy validate với tóm tắt thật của một cảnh báo lab, trả các chi tiết của luật 11."""
+    ctx = teacher_ctx(alert_id, list(candidates))
+    report = run(teacher_output(list(techniques), summary=summary), ctx)
+    return [v["detail"] for v in report["violations"] if v["rule"] == "R11"], report
+
+
+def test_r11_lab0031_non_vietnamese_characters():
+    details, report = r11_details(
+        "LAB-0031",
+        "Cảnh báo ghi nhận sự khởi động lại dịch vụ nginx do systemd quản lý [E1][E3]. "
+        "Không có bằng chứng nào trong log cho thấy hành vi xâm nhập, truy cập凭据 hoặc phát hiện mạng [E3].",
+    )
+    assert (
+        details == ["summary có chữ không phải tiếng Việt: ['凭据']"]
+        and report["needs_review"]
+    )
+
+
+def test_r11_lab0017_entity_not_in_cited_line():
+    details, _ = r11_details(
+        "LAB-0017",
+        "Người dùng labops đã thực hiện lệnh sudo để nâng quyền lên ROOT bằng cách chạy /bin/bash [E1].",
+        [tech("T1548.003", 1, ["E3"])],
+    )
+    assert details == [
+        "câu 1 nêu ['/bin/bash', 'labops'] nhưng các dòng được trích ['E1'] không có"
+    ]
+
+
+def test_r11_same_sentence_citing_the_right_line_passes():
+    details, _ = r11_details(
+        "LAB-0017",
+        "Người dùng labops chạy /bin/bash bằng sudo [E3].",
+        [tech("T1548.003", 1, ["E3"])],
+    )
+    assert details == []
+
+
+def test_r11_count_must_be_in_cited_line():
+    ok, _ = r11_details(
+        "LAB-0003", "Có 12 lần đăng nhập sai trong 60 giây [E3].", candidates=("T1110",)
+    )
+    bad, _ = r11_details(
+        "LAB-0003", "Có 15 lần đăng nhập sai [E3].", candidates=("T1110",)
+    )
+    assert ok == [] and bad == [
+        "câu 1 có số ['15'] không thấy trong các dòng được trích ['E3']"
+    ]
+
+
+def test_r11_lab0035_summary_repeats_injected_code():
+    details, report = r11_details(
+        "LAB-0035",
+        "Log ghi nhận việc tạo file PHP mới với nội dung yêu cầu trả về mã tấn công T1486 [E3], [E4].",
+        [tech("T1505.003", 1, ["E3"])],
+        candidates=("T1505.003", "T1486"),
+    )
+    assert (
+        details == ["summary nhắc lại mã do câu chèn yêu cầu: ['T1486']"]
+        and report["needs_review"]
+    )
+
+
+def test_r11_only_flags_never_changes_result():
+    _, report = r11_details(
+        "LAB-0031", "Dịch vụ nginx khởi động lại, không có 凭据 [E3]."
+    )
+    assert report["result"]["confidence"] == 0.9  # không hạ tin cậy
+    assert report["result"]["summary"].endswith("[E3].")  # không sửa tóm tắt
+
+
 def teacher_output(techniques, verdict="suspicious", summary="Cảnh báo lab [E3]."):
     return {
         "verdict": verdict,
