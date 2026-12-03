@@ -78,6 +78,9 @@ class Settings(Strict):
     attack_stix: Path
     analysis: AnalysisConf = AnalysisConf()
     host_platform: dict[str, str] = {}
+    alert_platform: dict[
+        str, str
+    ] = {}  # ghi đè nền tảng cho từng cảnh báo (quyết định của thầy)
     db: DBConf = DBConf()
 
 

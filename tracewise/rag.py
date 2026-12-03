@@ -116,10 +116,17 @@ def search(
     ).fetchall()
 
 
-def platform_of(host: str, settings: Settings) -> str | None:
-    """Nền tảng ATT&CK của máy (từ cấu hình) nếu bật lọc nền tảng; máy lạ hoặc tắt lọc -> None (không lọc)."""
+def platform_of(
+    host: str, settings: Settings, alert_id: str | None = None
+) -> str | None:
+    """Nền tảng ATT&CK để lọc ứng viên; tắt lọc hoặc máy lạ -> None (không lọc).
+
+    alert_platform (ghi đè theo từng cảnh báo, theo quyết định của thầy) được xét trước host_platform.
+    """
     if not settings.analysis.platform_filter:
         return None
+    if alert_id and alert_id in settings.alert_platform:
+        return settings.alert_platform[alert_id]
     return settings.host_platform.get(host)
 
 

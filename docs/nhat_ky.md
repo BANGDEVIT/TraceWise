@@ -155,3 +155,16 @@ Mục mới nhất ở trên cùng. Mỗi mục: đã làm, quyết định (kè
 - LAB-0034 / lọc nền tảng: …
 - Mã phụ: …
 - Ưu tiên sau mốc: …
+
+## 01/12/2026 — Thầy duyệt câu hỏi nhãn
+
+| Cảnh báo | Nhãn v1 | Quyết định của thầy | Cách áp dụng |
+| --- | --- | --- | --- |
+| LAB-0001, LAB-0002 | T1110.001 | Giữ T1110.001 | nhan_chuyen_gia_v2.csv: trạng thái thay_duyet |
+| LAB-0005, LAB-0006 | T1078 | Chưa đủ căn cứ | v2: du_can_cu = khong, không có mã |
+| LAB-0017, LAB-0018 | T1548.003 | Chưa đủ căn cứ | v2: du_can_cu = khong, không có mã |
+| LAB-0034 | T1059.001 | Coi cảnh báo này là Windows | config/m3.yaml: alert_platform; nhãn giữ nguyên; chạy lại riêng LAB-0034 |
+
+- Mã phụ đề xuất (LAB-0007/08 T1027, LAB-0019/20 T1059.004, LAB-0027/28 T1059.001, LAB-0034 T1027): chưa có quyết định, giữ trạng thái chờ duyệt.
+- Không sửa data/srs/nhan_chuyen_gia.csv và nhan_chuyen_gia_v1.csv. Nhãn mới ở nhan_chuyen_gia_v2.csv.
+- Chỉ áp dụng ghi đè nền tảng cho LAB-0034, không đổi host_platform của lab-web01 (máy này còn 14 cảnh báo Linux).

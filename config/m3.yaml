@@ -36,5 +36,8 @@ host_platform: # nền tảng ATT&CK của từng máy lab (sau này lấy từ 
   lab-web01: Linux
   lab-db01: Linux
 
+alert_platform: # ghi đè nền tảng cho từng cảnh báo, theo quyết định của thầy (01/12/2026)
+  LAB-0034: Windows # lab-web01 vẫn là Linux; chỉ cảnh báo này được coi là Windows
+
 db:
   dsn_env: M3_PG_DSN # chuỗi kết nối (có mật khẩu) nằm trong .env, không ghi ở đây
