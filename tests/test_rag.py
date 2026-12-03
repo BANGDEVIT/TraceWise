@@ -159,9 +159,14 @@ def test_platform_filter_drops_windows_only_codes_for_linux(kb):
     assert len(rag.search(kb, vec[0], 24, None)) == 24
 
 
-def test_lab0034_loses_its_answer_when_filtered(kb):
-    """Bẫy đã biết: LAB-0034 ở máy Linux nhưng nhãn là T1059.001 (chỉ Windows)."""
-    platform = rag.platform_of(ALERTS["LAB-0034"]["agent"]["name"], S)
-    assert platform == "Linux"
+def test_lab0034_platform_follows_teacher_decision(kb):
+    """Thầy quyết (01/12/2026): coi cảnh báo LAB-0034 là Windows, dù máy lab-web01 là Linux."""
+    host = ALERTS["LAB-0034"]["agent"]["name"]
+    assert rag.platform_of(host, S) == "Linux"  # máy vẫn là Linux
+    assert (
+        rag.platform_of(host, S, "LAB-0033") == "Linux"
+    )  # cảnh báo khác cùng máy không đổi
+    platform = rag.platform_of(host, S, "LAB-0034")
+    assert platform == "Windows"
     found = rag.candidates(kb, client(), S.embed, query_of("LAB-0034"), 24, platform)
-    assert "T1059.001" not in {c for c, _, _ in found}
+    assert "T1059.001" in {c for c, _, _ in found}

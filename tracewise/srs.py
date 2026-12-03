@@ -52,6 +52,10 @@ LABELS_V1 = (
     SRS_DIR / "nhan_chuyen_gia_v1.csv"
 )  # bản đã rà: thêm cột, không đổi nhãn gốc
 
+LABELS_V2 = (
+    SRS_DIR / "nhan_chuyen_gia_v2.csv"
+)  # v1 + quyết định của thầy ngày 01/12/2026
+
 
 def _codes(cell: str | None) -> list[str]:
     """'T1110;T1110.001' -> ['T1110', 'T1110.001']; ô trống -> []."""

@@ -149,7 +149,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
                 t0 = time.perf_counter()
             else:
                 query = rag.alert_query(lines)
-            platform = rag.platform_of(run["host"], s)
+            platform = rag.platform_of(run["host"], s, alert["id"])
             vec, served_embed = svc.client.embed([rag.as_query(query, s.embed)])
             found = rag.search(svc.conn, vec[0], s.analysis.k, platform)
             config["embed_model_served"] = served_embed
