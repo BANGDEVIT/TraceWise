@@ -42,6 +42,19 @@ export function fullDateTime(value: string | null | undefined): string {
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}:${p.second}`;
 }
 
+/** 08:07:05.128 (giờ Việt Nam, có phần nghìn giây: để thấy thứ tự các bước trong một lần chạy) */
+export function timeWithMs(value: string | null | undefined): string {
+  const d = value ? toDate(value) : null;
+  if (!d) return "—";
+  const p = parts(d);
+  return `${p.hour}:${p.minute}:${p.second}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+}
+
+/** 0.198 -> "0,198 s" */
+export function seconds(value: unknown): string {
+  return typeof value === "number" ? `${value.toFixed(3).replace(".", ",")} s` : "—";
+}
+
 /** 75 -> "1 phút 15 giây" */
 export function duration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
