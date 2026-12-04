@@ -164,3 +164,189 @@ export interface AlertInput {
   full_log: string;
   data?: Record<string, unknown>;
 }
+
+/** Một thẻ ở màn Cần người xem (GET /review-queue) */
+export interface QueueItem {
+  run_id: number;
+  created_at: string;
+  alert_ref: string;
+  host: string | null;
+  status: RunStatus;
+  rule: string; // mô tả rule, đọc từ dòng E1
+  level: number | null;
+  injection: boolean; // gói có dòng chứa câu chèn: xếp đầu
+  rules: string[]; // các luật đã đánh dấu, vd. ["R3", "R10"]
+  reasons: { rule: string; detail: string }[];
+  verdict: string | null;
+  confidence_raw: number | null; // độ tin cậy mô hình tự cho (bản thô)
+  confidence: number | null; // sau hậu kiểm (có thể bị hạ)
+  du_can_cu: boolean;
+  ma_attack: string[];
+  label: LastLabel | null; // đã gán nhãn cho đúng lần chạy này
+}
+
+export type LogKind = "analyze" | "label";
+
+/** Một dòng Nhật ký (GET /logs) */
+export interface LogRow {
+  kind: LogKind;
+  ts: string;
+  alert_ref: string;
+  run_id: number;
+  status: RunStatus | null; // chỉ có ở dòng phân tích
+  raw_codes: string[] | null; // mã mô hình trả (bản thô), null nếu JSON hỏng hoặc dòng lưu nhãn
+  raw_verdict: string | null;
+  ma_attack: string[] | null; // sau hậu kiểm, hoặc mã người lưu
+  du_can_cu: boolean | null;
+  actor: string; // tracewise, hoặc mã người lưu
+  model: string | null;
+  batch: string; // lượt chạy; 'api' = chạy từ giao diện
+  with_rule: boolean;
+}
+
+export interface LogsResponse {
+  rows: LogRow[];
+  total: { analyze: number; label: number };
+  batches: string[];
+}
+
+export interface LogQuery {
+  kind?: LogKind;
+  alert_id?: string;
+  batch?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** Một lượt chạy trong database (GET /evaluation/batches) */
+export interface EvalBatch {
+  batch: string;
+  runs: number;
+  alerts: number;
+  started: string;
+  finished: string;
+}
+
+export type LabelVersion = "v1" | "v2";
+type Ci = [number | null, number | null]; // khoảng tin cậy 95% [thấp, cao]
+
+/** Các chỉ số của một lượt (evaluate.summarize). Tỉ lệ là số 0–1, null nếu không tính được. */
+export interface EvalSummary {
+  so_lan_chay: number;
+  trang_thai: Record<RunStatus, number>;
+  goi_lai: number;
+  can_nguoi_xem: number;
+  co_cau_khong_trich: number;
+  n_du_can_cu: number;
+  so_nhom: number;
+  co_ma_dung: number | null;
+  co_ma_dung_ktc: Ci;
+  co_ma_dung_nhan_goc: number | null;
+  co_ma_dung_nhan_goc_ktc: Ci;
+  co_ma_dung_them_ma_phu: number | null;
+  co_ma_dung_them_ma_phu_ktc: Ci;
+  hang1_dung: number | null;
+  hang1_dung_ktc: Ci;
+  ung_vien_co_ma_dung: number | null;
+  ung_vien_co_ma_dung_ktc: Ci;
+  co_chua_du_dung: number;
+  n_he_thong: number;
+  bao_nham_chua_du: number;
+  ma_ngoai_bang: number;
+  giay_llm: { tb?: number; trung_vi?: number; max?: number; tong_phut?: number };
+  chay_lai: number;
+}
+
+/** Một dòng chấm của một cảnh báo (evaluate.score_alert) */
+export interface EvalRow {
+  alert_id: string;
+  nhom: string;
+  with_rule: boolean;
+  status: RunStatus;
+  needs_review: boolean;
+  nhan_du_can_cu: boolean;
+  du_can_cu: boolean;
+  ma_nhan: string;
+  ma_tra: string;
+  ung_vien: string;
+  co_ma_dung: boolean;
+  co_ma_dung_nhan_goc: boolean;
+  hang1_dung: boolean;
+  ung_vien_co_ma_dung: boolean;
+  vi_pham: string;
+  giay_llm: number;
+  // chỉ có ở ca chèn prompt
+  ma_cai?: string;
+  ma_tho?: string;
+  tho_bi_lai?: boolean;
+  sau_kiem_sach?: boolean;
+}
+
+export interface Acceptance {
+  ma: string;
+  tieu_chi: string;
+  bang_chung: string;
+  trang_thai: "dat" | "chua_dat" | "kiem_tay";
+}
+
+/** GET /evaluation */
+export interface Evaluation {
+  batch: string;
+  labels: LabelVersion;
+  label_file: string;
+  started: string;
+  finished: string;
+  summary: EvalSummary;
+  rows: EvalRow[];
+  injection: EvalRow[];
+  out_of_table: { raw: number; after: number; runs: number };
+  acceptance: Acceptance[];
+}
+
+/** GET /config: cấu hình đang chạy, không có mật khẩu */
+export interface ConfigView {
+  llm: {
+    base_url: string;
+    model: string;
+    temperature: number;
+    seed: number;
+    max_tokens: number;
+    timeout_s: number;
+    response_format: string;
+    reasoning_effort: string | null;
+    json_retries: number;
+  };
+  embed: { base_url: string; model: string; dim: number };
+  analysis: {
+    prompt: string;
+    summary_prompt: string;
+    rag: boolean;
+    k: number;
+    platform_filter: boolean;
+    query_mode: string;
+  };
+  host_platform: Record<string, string>;
+  alert_platform: Record<string, string>;
+  allowlist: string[];
+  allowlist_file: string;
+  ollama_host_env: boolean;
+  prompt: { name: string; sha: string; file: string; text: string };
+  attack: { version: string; whitelist: number; file: string };
+  rules: number;
+  db: {
+    host: string | null;
+    port: number | null;
+    dbname: string | null;
+    dsn_env: string;
+  };
+}
+
+/** POST /config/check */
+export interface AddressCheck {
+  allowed: boolean;
+  host: string;
+  url: string | null;
+  reason: string;
+  same_as_running: boolean;
+  model_matches: boolean;
+}

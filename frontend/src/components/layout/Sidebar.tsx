@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
-import { BackendStatus } from "./BackendStatus.tsx";
-import { ThemeToggle } from "./ThemeToggle.tsx";
+import { useReviewQueue } from "../../hooks/useReviewQueue";
+import { BackendStatus } from "./BackendStatus";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   AlertIcon,
   ChartIcon,
@@ -18,6 +19,7 @@ interface Item {
   icon: ReactNode;
   tag?: string; // mã SRS hiện mờ bên phải
   end?: boolean; // true: chỉ sáng khi đúng đường dẫn này
+  badge?: boolean; // hiện số "chưa xử lý" (chỉ mục Cần người xem)
 }
 
 const GROUPS: { title: string; items: Item[] }[] = [
@@ -32,7 +34,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
         end: true,
       },
       { to: "/lab", label: "Bộ cảnh báo lab", icon: <AlertIcon />, tag: "35" },
-      { to: "/queue", label: "Cần người xem", icon: <PersonIcon /> },
+      { to: "/queue", label: "Cần người xem", icon: <PersonIcon />, badge: true },
     ],
   },
   {
@@ -49,6 +51,9 @@ const GROUPS: { title: string; items: Item[] }[] = [
 ];
 
 export function Sidebar() {
+  const queue = useReviewQueue();
+  const open = queue.data?.filter((it) => !it.label).length ?? 0;
+
   return (
     <nav
       aria-label="Điều hướng chính"
@@ -90,6 +95,14 @@ export function Sidebar() {
               <span className="flex-1">{item.label}</span>
               {item.tag && (
                 <span className="font-mono text-[11px] text-muted">{item.tag}</span>
+              )}
+              {item.badge && open > 0 && (
+                <span
+                  aria-label={`${open} chưa xử lý`}
+                  className="rounded-full bg-warn px-2 py-px font-mono text-xs font-medium text-on-warn"
+                >
+                  {open}
+                </span>
               )}
             </NavLink>
           ))}

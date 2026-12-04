@@ -8,19 +8,20 @@ Frontend (Vite) chạy ở http://localhost:5173: CORS cho phép địa chỉ tr
 import hashlib
 import json
 import os
+import re
 import threading
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import injection, pipeline, srs, store, validate
+from . import evaluate, injection, pipeline, report, srs, store, validate
 
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 ALERT_ID = r"^[A-Za-z0-9._:-]{1,64}$"
-EVIDENCE_ID = r"^E\d{1,2}$"
+RULE_LINE = re.compile(r"^rule \S+ \(level (\d+)\): (.*?)(?:; groups:.*)?$")
 
 
 def cors_origins() -> list[str]:
@@ -80,6 +81,14 @@ class AlertIn(BaseModel):
         return alert
 
 
+class AddressIn(BaseModel):
+    """Địa chỉ mô hình người dùng gõ ở màn Cài đặt để kiểm (FR-07). Không lưu, không gọi tới."""
+
+    model_config = ConfigDict(extra="forbid")
+    base_url: str = Field(min_length=1, max_length=300)
+    model: str = Field(default="", max_length=100)
+
+
 class LabelIn(BaseModel):
     """Nhãn người phân tích gửi lên (FR-05). Cùng khuôn với nhãn của thầy: du_can_cu, ma_attack, ghi_chu.
 
@@ -131,6 +140,51 @@ def run_view(run: dict) -> dict:
     return {**run, "injection": injection_info(run["pack"] or {})}
 
 
+def rule_of(pack: dict[str, str]) -> tuple[str, int | None]:
+    """(mô tả rule, level) đọc từ dòng E1 "rule 5710 (level 5): ...; groups: ...". Không có thì ('', None)."""
+    m = RULE_LINE.match((pack or {}).get("E1", ""))
+    return (m.group(2), int(m.group(1))) if m else ("", None)
+
+
+def queue_item(row: dict) -> dict:
+    """Một thẻ ở màn Cần người xem: vì sao cần xem, kết quả sau kiểm, nhãn người (nếu đã gán)."""
+    rule, level = rule_of(row["pack"])
+    teacher = row["teacher"] or {}
+    raw_conf = None
+    try:
+        raw_conf = json.loads(row["raw"] or "").get("confidence")
+    except (ValueError, AttributeError):
+        pass
+    flagged = [v for v in row["violations"] if v["action"] != "sua"]
+    label = None
+    if row["label_id"] is not None:
+        label = {
+            "id": row["label_id"],
+            "created_at": row["label_at"],
+            "nguoi_luu": row["nguoi_luu"],
+            "du_can_cu": row["label_du_can_cu"],
+            "ma_attack": row["label_ma_attack"],
+        }
+    return {
+        "run_id": row["run_id"],
+        "created_at": row["created_at"],
+        "alert_ref": row["alert_ref"],
+        "host": row["host"],
+        "status": row["status"],
+        "rule": rule,
+        "level": level,
+        "injection": bool(injection.suspicious(row["pack"] or {})),
+        "rules": sorted({v["rule"] for v in flagged}, key=lambda r: int(r[1:])),
+        "reasons": [{"rule": v["rule"], "detail": v["detail"]} for v in flagged],
+        "verdict": row["verdict"],
+        "confidence_raw": raw_conf,
+        "confidence": row["confidence"],
+        "du_can_cu": teacher.get("du_can_cu", False),
+        "ma_attack": teacher.get("ma_attack", []),
+        "label": label,
+    }
+
+
 def create_app(services_factory=pipeline.load_services) -> FastAPI:
     """Tạo app. Test truyền services_factory riêng (LLM giả, schema database riêng)."""
 
@@ -149,6 +203,9 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
         }
         app.state.whitelist = srs.load_whitelist()
         app.state.lock = threading.Lock()  # CPU chỉ chạy nổi một lần gọi LLM mỗi lúc
+        # Ghi có giao dịch (lưu lần chạy, lưu nhãn) dùng chung MỘT kết nối: mỗi lúc một giao dịch.
+        # Tách khỏi khoá LLM để lưu nhãn không phải chờ một lần phân tích 40 giây đang chạy.
+        app.state.write_lock = threading.Lock()
         yield
         svc.client.close()
 
@@ -167,7 +224,8 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
         svc = app.state.svc
         with app.state.lock:
             run = pipeline.analyze(alert, svc)
-            run_id = store.save_run(svc.conn, run)
+            with app.state.write_lock:
+                run_id = store.save_run(svc.conn, run)
         if run["status"] == "error":
             raise HTTPException(502, {"run_id": run_id, "error": run["error"]})
         return run_view(store.get_run(svc.conn, run_id))
@@ -229,7 +287,7 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
                 422,
                 f"Mã không có trong ATT&CK {app.state.svc.attack_version}: {unknown}",
             )
-        with app.state.lock:
+        with app.state.write_lock:
             pack = store.pack_of(app.state.svc.conn, run_id)
             if pack is None:
                 raise HTTPException(404, f"Không có lần chạy {run_id}")
@@ -256,6 +314,75 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
         if alert_id not in app.state.alerts:
             raise HTTPException(404, f"Không có cảnh báo {alert_id}")
         return store.labels_of(app.state.svc.conn, alert_id)
+
+    @app.get("/review-queue")
+    def review_queue():
+        """Cần người xem: lần chạy mới nhất của mỗi cảnh báo bị hậu kiểm đánh dấu. Ca có câu chèn xếp đầu.
+
+        Thẻ có "label" là đã gán nhãn cho đúng lần chạy đó; chưa có là chưa xử lý.
+        """
+        items = [queue_item(r) for r in store.review_queue(app.state.svc.conn)]
+        return sorted(
+            items, key=lambda it: not it["injection"]
+        )  # sort ổn định: giữ thứ tự mới nhất trước
+
+    @app.get("/logs")
+    def logs(
+        kind: Literal["analyze", "label"] | None = None,
+        alert_id: str | None = Query(default=None, max_length=64),
+        batch: str | None = Query(default=None, max_length=64),
+        limit: int = Query(default=50, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ):
+        """FR-08, màn Nhật ký: lần phân tích (mã thô và sau hậu kiểm) và lần lưu nhãn (mã người lưu)."""
+        rows, total, batches = store.log_rows(
+            app.state.svc.conn, kind, alert_id, batch, limit, offset
+        )
+        for r in rows:
+            raw = r.pop("raw")
+            r["raw_codes"] = evaluate.raw_codes(raw) if r["kind"] == "analyze" else None
+            r["raw_verdict"] = (
+                evaluate.raw_verdict(raw) if r["kind"] == "analyze" else None
+            )
+        return {"rows": rows, "total": total, "batches": batches}
+
+    @app.get("/evaluation/batches")
+    def evaluation_batches():
+        """Các lượt chạy (run_all.py --batch ...) có trong database, mới nhất trước."""
+        return store.batches(app.state.svc.conn)
+
+    @app.get("/evaluation")
+    def evaluation(
+        batch: str = Query(min_length=1, max_length=64),
+        labels: Literal["v1", "v2"] = "v2",
+    ):
+        """HD mục 6: chấm một lượt chạy đã lưu theo nhãn v1 hoặc v2 (giống scripts/rescore.py)."""
+        whitelist = {t["ma"] for t in app.state.whitelist}
+        data = report.evaluation(
+            app.state.svc.conn,
+            batch,
+            labels,
+            whitelist,
+            app.state.svc.settings.allowlist_file,
+        )
+        if data is None:
+            raise HTTPException(404, f"Không có lượt chạy {batch}")
+        return data
+
+    @app.get("/config")
+    def config():
+        """IF-04: cấu hình đang chạy (đọc từ config/m3.yaml lúc khởi động). Không có mật khẩu."""
+        svc = app.state.svc
+        return report.config_view(
+            svc.settings, svc.attack_version, len(app.state.whitelist), svc.conn
+        )
+
+    @app.post("/config/check")
+    def config_check(address: AddressIn):
+        """IF-04, FR-07: thử một địa chỉ mô hình có được phép không. Chỉ kiểm, không lưu, không gọi tới."""
+        return report.check_address(
+            address.base_url, address.model, app.state.svc.settings
+        )
 
     @app.get("/runs")
     def list_runs(alert_id: str | None = None, limit: int = 20):

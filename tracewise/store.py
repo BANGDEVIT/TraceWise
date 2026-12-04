@@ -285,3 +285,131 @@ def latest_by_alert(conn) -> tuple[dict[str, dict], dict[str, dict]]:
         {r.pop("alert_ref"): r for r in runs},
         {r.pop("alert_ref"): r for r in labels},
     )
+
+
+LATEST_WITH_RULE = """
+    SELECT DISTINCT ON (alert_ref) *
+    FROM analysis_run
+    WHERE coalesce((config ->> 'with_rule')::boolean, true)
+    ORDER BY alert_ref, created_at DESC, id DESC"""
+
+
+def review_queue(conn) -> list[dict]:
+    """Cần người xem: lần chạy MỚI NHẤT (có dòng rule) của mỗi cảnh báo mà hậu kiểm chuyển cho người xem,
+    kèm nhãn người mới nhất gắn với CHÍNH lần chạy đó (None nếu chưa gán)."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        return cur.execute(f"""
+            SELECT r.id AS run_id, r.created_at, r.alert_ref, r.host, r.status, r.raw, r.pack,
+                   r.violations, r.teacher, r.result ->> 'verdict' AS verdict,
+                   (r.result ->> 'confidence')::float AS confidence,
+                   lab.id AS label_id, lab.created_at AS label_at, lab.nguoi_luu,
+                   lab.du_can_cu AS label_du_can_cu, lab.ma_attack AS label_ma_attack
+            FROM ({LATEST_WITH_RULE}) r
+            LEFT JOIN LATERAL (
+                SELECT id, created_at, nguoi_luu, du_can_cu, ma_attack FROM analyst_label
+                WHERE run_id = r.id ORDER BY created_at DESC, id DESC LIMIT 1) lab ON true
+            WHERE r.needs_review
+            ORDER BY r.created_at DESC, r.id DESC""").fetchall()
+
+
+LOG_ROWS = """
+    SELECT 'analyze' AS kind, r.created_at AS ts, r.alert_ref, r.id AS run_id, r.status, r.raw,
+           r.teacher -> 'ma_attack' AS ma_attack, (r.teacher ->> 'du_can_cu')::boolean AS du_can_cu,
+           'tracewise' AS actor,
+           coalesce(r.config ->> 'llm_model_served', r.config ->> 'llm_model_requested') AS model,
+           coalesce(r.config ->> 'batch', 'api') AS batch,
+           coalesce((r.config ->> 'with_rule')::boolean, true) AS with_rule
+    FROM analysis_run r
+    UNION ALL
+    SELECT 'label', l.ts, l.alert_ref, (l.detail ->> 'run_id')::bigint, NULL, NULL,
+           l.detail -> 'ma_attack', (l.detail ->> 'du_can_cu')::boolean, l.actor, l.model,
+           coalesce(r.config ->> 'batch', 'api'), true
+    FROM analysis_log l JOIN analysis_run r ON r.request_id = l.request_id
+    WHERE l.event = 'label_saved'"""
+
+
+def log_rows(
+    conn,
+    kind: str | None = None,
+    alert_ref: str | None = None,
+    batch: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict], dict[str, int], list[str]]:
+    """FR-08, màn Nhật ký: mỗi lần phân tích và mỗi lần lưu nhãn là một dòng, mới nhất trước.
+
+    Trả (các dòng của trang, số dòng mỗi loại theo bộ lọc mã cảnh báo + lượt, các lượt chạy có trong DB).
+    alert_ref lọc theo chuỗi con, không phân biệt hoa thường. Lần chạy qua API (không có batch) = lượt 'api'.
+    """
+    where = """WHERE (%(a)s::text IS NULL OR alert_ref ILIKE '%%' || %(a)s || '%%')
+                 AND (%(b)s::text IS NULL OR batch = %(b)s)"""
+    params = {
+        "a": alert_ref or None,
+        "b": batch or None,
+        "k": kind or None,
+        "n": limit,
+        "o": offset,
+    }
+    with conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            f"""
+            SELECT * FROM ({LOG_ROWS}) x {where} AND (%(k)s::text IS NULL OR kind = %(k)s)
+            ORDER BY ts DESC, run_id DESC LIMIT %(n)s OFFSET %(o)s""",
+            params,
+        ).fetchall()
+        counts = {
+            r["kind"]: r["n"]
+            for r in cur.execute(
+                f"SELECT kind, count(*) AS n FROM ({LOG_ROWS}) x {where} GROUP BY kind",
+                params,
+            ).fetchall()
+        }
+        batches = [
+            r["batch"]
+            for r in cur.execute(
+                "SELECT DISTINCT coalesce(config ->> 'batch', 'api') AS batch FROM analysis_run "
+                "ORDER BY 1"
+            ).fetchall()
+        ]
+    return (
+        rows,
+        {"analyze": counts.get("analyze", 0), "label": counts.get("label", 0)},
+        batches,
+    )
+
+
+def batches(conn) -> list[dict]:
+    """Các lượt chạy trong database (bỏ lần chạy lẻ từ giao diện): số lần chạy, số cảnh báo, thời gian."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        return cur.execute("""
+            SELECT config ->> 'batch' AS batch, count(*) AS runs, count(DISTINCT alert_ref) AS alerts,
+                   min(created_at) AS started, max(created_at) AS finished
+            FROM analysis_run
+            WHERE config ->> 'batch' IS NOT NULL
+            GROUP BY 1 ORDER BY max(created_at) DESC""").fetchall()
+
+
+def runs_of_batch(conn, batch: str) -> list[dict]:
+    """Mọi lần chạy của một lượt, CŨ trước MỚI (như thứ tự dòng trong file JSONL), kèm các bước nhật ký."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        runs = cur.execute(
+            "SELECT * FROM analysis_run WHERE config ->> 'batch' = %s ORDER BY created_at, id",
+            (batch,),
+        ).fetchall()
+        events: dict[str, list] = {}
+        for e in cur.execute(
+            """
+                SELECT l.request_id, l.ts, l.event, l.detail FROM analysis_log l
+                JOIN analysis_run r ON r.request_id = l.request_id
+                WHERE r.config ->> 'batch' = %s ORDER BY l.ts, l.id""",
+            (batch,),
+        ):
+            events.setdefault(e.pop("request_id"), []).append(e)
+    for r in runs:
+        r["events"] = events.get(r["request_id"], [])
+    return runs
+
+
+def count_labels(conn) -> int:
+    """Tổng số lần người phân tích đã lưu nhãn."""
+    return conn.execute("SELECT count(*) FROM analyst_label").fetchone()[0]
