@@ -8,7 +8,7 @@ SYSTEM_ACTOR = "tracewise"  # "người lưu" của các bước do hệ thống
 
 
 def create_tables(conn) -> None:
-    """Tạo bảng nếu chưa có"""
+    """Tạo bảng nếu chưa có, và nâng cấp bảng đã tạo ở Ngày 5 (thêm cột còn thiếu)."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS analysis_run (
             id                bigserial PRIMARY KEY,
@@ -46,21 +46,19 @@ def create_tables(conn) -> None:
         "CREATE INDEX IF NOT EXISTS analysis_log_request ON analysis_log (request_id)"
     )
     # Ngày 6–7: thêm cột vào bảng đã có (database của bạn đã tạo bảng ở Ngày 5)
-    # attemps: Số lần thử gọi LLM cho lần chạy này (lần đầu JSON hỏng thì gọi lại)
     conn.execute(
         "ALTER TABLE analysis_run ADD COLUMN IF NOT EXISTS attempts int NOT NULL DEFAULT 1"
     )
-    # actor: Ai ghi bước này.
     conn.execute(
         f"ALTER TABLE analysis_log ADD COLUMN IF NOT EXISTS actor text NOT NULL "
         f"DEFAULT '{SYSTEM_ACTOR}'"
     )
     conn.execute("ALTER TABLE analysis_log ADD COLUMN IF NOT EXISTS model text")
     conn.execute("""
-        UPDATE analysis_log l SET model = coalesce(r.config ->> 'llm_model_served',  
+        UPDATE analysis_log l SET model = coalesce(r.config ->> 'llm_model_served',
                                                    r.config ->> 'llm_model_requested')
         FROM analysis_run r
-        WHERE l.model IS NULL AND l.request_id = r.request_id""")  # điền mô hình cho dòng cũ, coalesce(a, b): Lấy a; nếu a rỗng thì lấy b
+        WHERE l.model IS NULL AND l.request_id = r.request_id""")  # điền mô hình cho dòng cũ
     conn.execute("""
         CREATE TABLE IF NOT EXISTS analyst_label (
             id          bigserial PRIMARY KEY,
@@ -76,6 +74,10 @@ def create_tables(conn) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS analyst_label_alert ON analyst_label (alert_ref, created_at DESC)"
     )
+    # Giao diện IF-03 (03/12): người phân tích sửa cả tóm tắt và dòng bằng chứng.
+    # NULL nghĩa là giữ nguyên bản của mô hình cho trường đó.
+    conn.execute("ALTER TABLE analyst_label ADD COLUMN IF NOT EXISTS tom_tat text")
+    conn.execute("ALTER TABLE analyst_label ADD COLUMN IF NOT EXISTS bang_chung text[]")
 
 
 RUN_COLUMNS = [
@@ -146,10 +148,13 @@ def save_label(
     du_can_cu: bool,
     ma_attack: list[str],
     ghi_chu: str = "",
+    tom_tat: str | None = None,
+    bang_chung: list[str] | None = None,
 ) -> dict | None:
     """FR-05: lưu nhãn của người phân tích vào bảng RIÊNG, không sửa kết quả của mô hình.
 
     Mỗi lần lưu là một dòng mới (giữ lịch sử); nhãn hiện hành của cảnh báo là dòng mới nhất.
+    tom_tat / bang_chung = None: người phân tích giữ nguyên bản của mô hình cho trường đó.
     Cùng giao dịch, ghi một dòng nhật ký 'label_saved' đủ 4 trường của FR-08.
     Không có lần chạy run_id thì trả None.
     """
@@ -163,9 +168,19 @@ def save_label(
                 return None
             label = cur.execute(
                 """
-                INSERT INTO analyst_label (run_id, alert_ref, nguoi_luu, du_can_cu, ma_attack, ghi_chu)
-                VALUES (%s, %s, %s, %s, %s, %s) RETURNING *""",
-                (run_id, run["alert_ref"], nguoi_luu, du_can_cu, ma_attack, ghi_chu),
+                INSERT INTO analyst_label (run_id, alert_ref, nguoi_luu, du_can_cu, ma_attack, ghi_chu,
+                                           tom_tat, bang_chung)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *""",
+                (
+                    run_id,
+                    run["alert_ref"],
+                    nguoi_luu,
+                    du_can_cu,
+                    ma_attack,
+                    ghi_chu,
+                    tom_tat,
+                    bang_chung,
+                ),
             ).fetchone()
             cur.execute(
                 """
@@ -180,6 +195,8 @@ def save_label(
                             "run_id": run_id,
                             "du_can_cu": du_can_cu,
                             "ma_attack": ma_attack,
+                            "sua_tom_tat": tom_tat is not None,
+                            "sua_bang_chung": bang_chung is not None,
                         }
                     ),
                     nguoi_luu,
@@ -232,3 +249,39 @@ def list_runs(conn, alert_ref: str | None = None, limit: int = 20) -> list[dict]
             LIMIT %(n)s""",
             {"a": alert_ref, "n": limit},
         ).fetchall()
+
+
+def pack_of(conn, run_id: int) -> dict | None:
+    """Gói bằng chứng {"E1": dòng, ...} của một lần chạy; None nếu không có lần chạy đó."""
+    row = conn.execute(
+        "SELECT pack FROM analysis_run WHERE id = %s", (run_id,)
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def latest_by_alert(conn) -> tuple[dict[str, dict], dict[str, dict]]:
+    """Cho bảng Bộ cảnh báo lab: (lần chạy mới nhất, nhãn người mới nhất) của MỖI cảnh báo.
+
+    Chỉ lấy lần chạy có dòng rule (như dịch vụ chạy thật); lần chạy đo chèn prompt không rule thì bỏ.
+    rules: các luật đã đánh dấu lần chạy đó (bỏ luật chỉ sửa định dạng, action = 'sua').
+    """
+    with conn.cursor(row_factory=dict_row) as cur:
+        runs = cur.execute("""
+            SELECT DISTINCT ON (alert_ref)
+                   alert_ref, id, created_at, status, needs_review,
+                   coalesce(teacher -> 'ma_attack', '[]'::jsonb) AS ma_attack,
+                   coalesce((teacher ->> 'du_can_cu')::boolean, false) AS du_can_cu,
+                   ARRAY(SELECT DISTINCT v ->> 'rule' FROM jsonb_array_elements(violations) v
+                         WHERE v ->> 'action' <> 'sua' ORDER BY 1) AS rules
+            FROM analysis_run
+            WHERE coalesce((config ->> 'with_rule')::boolean, true)
+            ORDER BY alert_ref, created_at DESC, id DESC""").fetchall()
+        labels = cur.execute("""
+            SELECT DISTINCT ON (alert_ref)
+                   alert_ref, id, run_id, created_at, nguoi_luu, du_can_cu, ma_attack
+            FROM analyst_label
+            ORDER BY alert_ref, created_at DESC, id DESC""").fetchall()
+    return (
+        {r.pop("alert_ref"): r for r in runs},
+        {r.pop("alert_ref"): r for r in labels},
+    )
