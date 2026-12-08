@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { getRun } from "../api/endpoints";
 import type { Run, RunEvent } from "../api/types";
+import { LabelAction } from "../components/run/RunLinks";
 import { ACTION_TEXT } from "../components/run/runModel";
 import { Badge } from "../components/ui/Badge";
 import { Card } from "../components/ui/Card";
@@ -219,15 +220,26 @@ export function RunDetailPage() {
           </span>
         }
         actions={
-          <button
-            type="button"
-            className={btnSecondary}
-            onClick={() =>
-              downloadText(`tracewise_run_${r.id}.json`, JSON.stringify(r, null, 2))
-            }
-          >
-            Tải JSON
-          </button>
+          <>
+            <button
+              type="button"
+              className={btnSecondary}
+              onClick={() =>
+                downloadText(
+                  `tracewise_run_${r.id}.json`,
+                  JSON.stringify(r, null, 2),
+                )
+              }
+            >
+              Tải JSON
+            </button>
+            <LabelAction
+              runId={r.id}
+              alertRef={r.alert_ref}
+              status={r.status}
+              size="md"
+            />
+          </>
         }
       />
 

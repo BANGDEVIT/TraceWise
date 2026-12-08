@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { getLogs } from "../api/endpoints";
 import type { LogKind, LogQuery, LogRow } from "../api/types";
+import { LabelAction, RunChip } from "../components/run/RunLinks";
 import { Badge } from "../components/ui/Badge";
 import { ErrorBox } from "../components/ui/ErrorBox";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -194,8 +194,8 @@ export function LogPage() {
           aria-label="Các dòng nhật ký"
           className="overflow-hidden rounded-xl border border-border bg-card"
         >
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-sm">
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[1060px] border-collapse text-sm">
               <thead>
                 <tr className="bg-raised text-left text-xs uppercase tracking-wider text-text-2">
                   <th
@@ -252,7 +252,7 @@ export function LogPage() {
                 {logs.data.rows.map((r, i) => (
                   <tr
                     key={`${r.kind}-${r.run_id}-${r.ts}-${i}`}
-                    className="border-t border-line align-top"
+                    className="border-t border-line align-middle"
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] text-text-2">
                       {fullDateTime(r.ts)}
@@ -275,20 +275,26 @@ export function LogPage() {
                       {r.kind === "analyze" ? rawText(r) : "—"}
                     </td>
                     <td className="p-3 font-mono text-[13px]">{codesText(r)}</td>
-                    <td className="whitespace-nowrap p-3 text-[13px]">
+                    <td className="p-3 text-[13px]">
                       {r.actor}
-                      {r.model && <span className="text-muted"> · {r.model}</span>}
+                      {r.model && (
+                        <span className="block font-mono text-xs text-muted">
+                          {r.model}
+                        </span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap p-3 font-mono text-xs text-muted">
                       {r.batch}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Link
-                        to={`/logs/${r.run_id}`}
-                        className="font-mono text-[13px]"
-                      >
-                        #{r.run_id}
-                      </Link>
+                      <span className="flex items-center gap-2">
+                        <RunChip runId={r.run_id} />
+                        <LabelAction
+                          runId={r.run_id}
+                          alertRef={r.alert_ref}
+                          status={r.status}
+                        />
+                      </span>
                     </td>
                   </tr>
                 ))}
