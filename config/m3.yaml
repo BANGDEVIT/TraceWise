@@ -30,6 +30,7 @@ analysis:
   k: 5
   platform_filter: true
   query_mode: pack # pack | summary
+  # query_mode: summary
 
 host_platform: # nền tảng ATT&CK của từng máy lab (sau này lấy từ agent.os của Wazuh)
   lab-win02: Windows

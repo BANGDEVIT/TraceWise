@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { analyzeLabAlert, getRun } from "../api/endpoints";
 import { ChecksCard } from "../components/run/ChecksCard";
 import { EvidenceLines } from "../components/run/EvidenceLines";
@@ -15,6 +15,7 @@ import { Spinner } from "../components/ui/Spinner";
 import { btnSecondary } from "../components/ui/styles";
 import { useTechniques } from "../hooks/useTechniques";
 import { duration } from "../lib/format";
+import { LABEL_ANCHOR } from "../lib/labelLink";
 
 /** IF-02 + IF-03 (+ FR-06 khi có câu chèn): kết quả một lần phân tích và sửa nhãn từng trường. */
 export function RunResultPage() {
@@ -24,6 +25,7 @@ export function RunResultPage() {
   const queryClient = useQueryClient();
   const { names, allowed } = useTechniques();
   const abortRef = useRef<AbortController | null>(null);
+  const { hash } = useLocation();
 
   const run = useQuery({
     queryKey: ["run", id],
@@ -42,6 +44,15 @@ export function RunResultPage() {
       navigate(`/runs/${next.id}`);
     },
   });
+
+  // Đến từ nút "Sửa nhãn" (đường dẫn có #gan-nhan): cuộn tới khung gán nhãn khi dữ liệu đã có
+  const editorReady = run.isSuccess && run.data.status !== "error";
+  useEffect(() => {
+    if (hash !== `#${LABEL_ANCHOR}` || !editorReady) return;
+    const el = document.getElementById(LABEL_ANCHOR);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    el?.focus({ preventScroll: true });
+  }, [hash, editorReady, id]);
 
   if (!Number.isInteger(id) || id <= 0) {
     return (
@@ -130,10 +141,18 @@ export function RunResultPage() {
       )}
 
       {r.status === "error" ? (
-        <ErrorBox
-          title="Lần phân tích này bị lỗi khi gọi mô hình"
-          error={new Error(r.error ?? "Không rõ lỗi. Xem Nhật ký lần chạy.")}
-        />
+        <>
+          <ErrorBox
+            title="Lần phân tích này bị lỗi khi gọi mô hình"
+            error={new Error(r.error ?? "Không rõ lỗi. Xem Nhật ký lần chạy.")}
+          />
+          <p className="m-0 text-sm text-text-2">
+            Mô hình không trả kết quả nên lần chạy này chưa có gì để sửa nhãn.{" "}
+            {isLab
+              ? 'Bấm "Phân tích lại" ở góc trên để chạy lần mới, rồi sửa nhãn trên lần đó.'
+              : "Dán lại cảnh báo ở trang Nhập cảnh báo để chạy lần mới."}
+          </p>
+        </>
       ) : (
         <>
           {r.status === "invalid" && (
@@ -145,12 +164,18 @@ export function RunResultPage() {
               để trống; người phân tích tự điền nhãn.
             </p>
           )}
-          <LabelEditor
-            key={r.id}
-            run={r}
-            names={names}
-            allowed={allowed}
-          />
+          <div
+            id={LABEL_ANCHOR}
+            tabIndex={-1}
+            className="flex scroll-mt-6 flex-col gap-6 outline-none"
+          >
+            <LabelEditor
+              key={r.id}
+              run={r}
+              names={names}
+              allowed={allowed}
+            />
+          </div>
           {hasInjection && (
             <InjectionPanel
               run={r}

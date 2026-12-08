@@ -96,6 +96,25 @@ export const MoonIcon = () => (
     <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
   </Icon>
 );
+export const PencilIcon = ({ size = 16 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </Icon>
+);
+export const RefreshIcon = ({ size = 16 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
+    <path d="M4 3v5h5" />
+    <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
+    <path d="M20 21v-5h-5" />
+  </Icon>
+);
+export const ChevronRightIcon = ({ size = 14 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
 export const LogoMark = () => (
   <svg
     width="30"
