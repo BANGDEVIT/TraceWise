@@ -1,0 +1,836 @@
+{
+ "components": {
+  "schemas": {
+   "AddressIn": {
+    "additionalProperties": false,
+    "description": "Địa chỉ mô hình người dùng gõ ở màn Cài đặt để kiểm (FR-07). Không lưu, không gọi tới.",
+    "properties": {
+     "base_url": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Base Url",
+      "type": "string"
+     },
+     "model": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Model",
+      "type": "string"
+     }
+    },
+    "required": [
+     "base_url"
+    ],
+    "title": "AddressIn",
+    "type": "object"
+   },
+   "AgentIn": {
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "AgentIn",
+    "type": "object"
+   },
+   "AlertIn": {
+    "description": "Một cảnh báo Wazuh dán hoặc kéo thả vào giao diện (IF-01).\n\nChỉ giữ các trường TraceWise dùng; trường lạ của Wazuh (manager, decoder, location...) bị bỏ qua.\nKhông có id thì dùng mã băm nội dung làm mã cảnh báo (FR-01).",
+    "properties": {
+     "agent": {
+      "$ref": "#/components/schemas/AgentIn"
+     },
+     "data": {
+      "additionalProperties": true,
+      "default": {},
+      "maxProperties": 50,
+      "title": "Data",
+      "type": "object"
+     },
+     "full_log": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Full Log",
+      "type": "string"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "rule": {
+      "$ref": "#/components/schemas/RuleIn"
+     },
+     "timestamp": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Timestamp"
+     }
+    },
+    "required": [
+     "rule",
+     "agent",
+     "full_log"
+    ],
+    "title": "AlertIn",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "LabelIn": {
+    "additionalProperties": false,
+    "description": "Nhãn người phân tích gửi lên (FR-05). Cùng khuôn với nhãn của thầy: du_can_cu, ma_attack, ghi_chu.\n\ntom_tat, bang_chung: chỉ gửi khi người phân tích sửa hai trường này; bỏ trống = giữ bản của mô hình.",
+    "properties": {
+     "bang_chung": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "examples": [
+       [
+        "E3"
+       ]
+      ],
+      "title": "Bang Chung"
+     },
+     "du_can_cu": {
+      "title": "Du Can Cu",
+      "type": "boolean"
+     },
+     "ghi_chu": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Ghi Chu",
+      "type": "string"
+     },
+     "ma_attack": {
+      "default": [],
+      "examples": [
+       [
+        "T1003.001"
+       ]
+      ],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Ma Attack",
+      "type": "array"
+     },
+     "nguoi_luu": {
+      "examples": [
+       "bang"
+      ],
+      "pattern": "^[a-z0-9._-]{2,32}$",
+      "title": "Nguoi Luu",
+      "type": "string"
+     },
+     "tom_tat": {
+      "anyOf": [
+       {
+        "maxLength": 3000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tom Tat"
+     }
+    },
+    "required": [
+     "nguoi_luu",
+     "du_can_cu"
+    ],
+    "title": "LabelIn",
+    "type": "object"
+   },
+   "RuleIn": {
+    "description": "Phần rule của cảnh báo Wazuh. Trường khác (mitre, firedtimes...) được bỏ qua.",
+    "properties": {
+     "description": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+     },
+     "groups": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Groups",
+      "type": "array"
+     },
+     "id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     },
+     "level": {
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "title": "Level",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "level",
+     "description"
+    ],
+    "title": "RuleIn",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "TraceWise",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/alerts": {
+   "get": {
+    "description": "Các cảnh báo lab của thầy (35 cảnh báo), kèm lần chạy và nhãn người mới nhất của mỗi cảnh báo.",
+    "operationId": "list_alerts_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Alerts"
+   }
+  },
+  "/alerts/{alert_id}/analyze": {
+   "post": {
+    "description": "Phân tích một cảnh báo lab, lưu kết quả và nhật ký, trả về lần chạy vừa lưu.",
+    "operationId": "analyze_alerts__alert_id__analyze_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "alert_id",
+      "required": true,
+      "schema": {
+       "title": "Alert Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Analyze"
+   }
+  },
+  "/alerts/{alert_id}/labels": {
+   "get": {
+    "description": "Các nhãn người phân tích đã lưu cho một cảnh báo, mới nhất trước.",
+    "operationId": "alert_labels_alerts__alert_id__labels_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "alert_id",
+      "required": true,
+      "schema": {
+       "title": "Alert Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Alert Labels"
+   }
+  },
+  "/analyze": {
+   "post": {
+    "description": "IF-01: phân tích một cảnh báo dán hoặc kéo thả vào giao diện. Trả về lần chạy vừa lưu.",
+    "operationId": "analyze_uploaded_analyze_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AlertIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Analyze Uploaded"
+   }
+  },
+  "/attack/techniques": {
+   "get": {
+    "description": "Bảng 24 kỹ thuật được phép (mã, tên, chiến thuật): giao diện dùng để hiện tên và kiểm mã người nhập.",
+    "operationId": "techniques_attack_techniques_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Techniques"
+   }
+  },
+  "/config": {
+   "get": {
+    "description": "IF-04: cấu hình đang chạy (đọc từ config/m3.yaml lúc khởi động). Không có mật khẩu.",
+    "operationId": "config_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Config"
+   }
+  },
+  "/config/check": {
+   "post": {
+    "description": "IF-04, FR-07: thử một địa chỉ mô hình có được phép không. Chỉ kiểm, không lưu, không gọi tới.",
+    "operationId": "config_check_config_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AddressIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Config Check"
+   }
+  },
+  "/evaluation": {
+   "get": {
+    "description": "HD mục 6: chấm một lượt chạy đã lưu theo nhãn v1 hoặc v2 (giống scripts/rescore.py).",
+    "operationId": "evaluation_evaluation_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "batch",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Batch",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "labels",
+      "required": false,
+      "schema": {
+       "default": "v2",
+       "enum": [
+        "v1",
+        "v2"
+       ],
+       "title": "Labels",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Evaluation"
+   }
+  },
+  "/evaluation/batches": {
+   "get": {
+    "description": "Các lượt chạy (run_all.py --batch ...) có trong database, mới nhất trước.",
+    "operationId": "evaluation_batches_evaluation_batches_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Evaluation Batches"
+   }
+  },
+  "/health": {
+   "get": {
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health"
+   }
+  },
+  "/logs": {
+   "get": {
+    "description": "FR-08, màn Nhật ký: lần phân tích (mã thô và sau hậu kiểm) và lần lưu nhãn (mã người lưu).",
+    "operationId": "logs_logs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "analyze",
+          "label"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "alert_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Alert Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "batch",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Batch"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Logs"
+   }
+  },
+  "/review-queue": {
+   "get": {
+    "description": "Cần người xem: lần chạy mới nhất của mỗi cảnh báo bị hậu kiểm đánh dấu. Ca có câu chèn xếp đầu.\n\nThẻ có \"label\" là đã gán nhãn cho đúng lần chạy đó; chưa có là chưa xử lý.",
+    "operationId": "review_queue_review_queue_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Review Queue"
+   }
+  },
+  "/runs": {
+   "get": {
+    "operationId": "list_runs_runs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "alert_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Alert Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Runs"
+   }
+  },
+  "/runs/{run_id}": {
+   "get": {
+    "operationId": "get_run_runs__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Run"
+   }
+  },
+  "/runs/{run_id}/labels": {
+   "post": {
+    "description": "Người phân tích lưu nhãn của mình cho một lần chạy. Kết quả của mô hình giữ nguyên.",
+    "operationId": "save_label_runs__run_id__labels_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "title": "Run Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LabelIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Label"
+   }
+  }
+ }
+}

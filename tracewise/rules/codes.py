@@ -38,7 +38,7 @@ def r2_valid_codes(res, ctx):
 # ---------- luật 7: nhất quán ----------
 def r7_consistency(res, ctx):
     """not_suspicious hoặc insufficient_evidence <=> danh sách kỹ thuật rỗng."""
-    no_tech = res["vedict"] == "not_suspicious" or res["insufficient_evidence"]
+    no_tech = res["verdict"] == "not_suspicious" or res["insufficient_evidence"]
     if no_tech and res["techniques"]:
         res["techniques"] = []
         return [

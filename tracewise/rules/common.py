@@ -7,7 +7,7 @@ MAX_SENTENCES = 10  # FR-02 / NFR-04
 MAX_TECHNIQUES = 3
 
 CITE = re.compile(r"\[(E\d+)\]")  # trích dẫn [E3] trong summary
-SENTENCE_END = re.compile(r"(?<=[.!?..])\s+")
+SENTENCE_END = re.compile(r"(?<=[.!?\u2026])\s+")  # \u2026 là dấu "…"
 
 
 def violation(rule, detail, action):
