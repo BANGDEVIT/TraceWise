@@ -1,11 +1,11 @@
-"""validate.py: khuôn đầu ra + 10 luật. Mỗi luật có test riêng, phần lớn là đầu ra cố tình sai."""
+"""tracewise/rules: khuôn đầu ra + các luật hậu kiểm. Mỗi luật có test riêng, phần lớn là đầu ra cố tình sai."""
 
 import json
 
 import pytest
 
 from tracewise import srs
-from tracewise import validate as va
+from tracewise import rules as va
 from tracewise.attack import load_attack
 from tracewise.settings import ROOT
 

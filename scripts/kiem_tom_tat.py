@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tracewise import evaluate  # noqa: E402
-from tracewise import validate as va  # noqa: E402
+from tracewise import rules as va  # noqa: E402
 from tracewise.attack import load_attack  # noqa: E402
 from tracewise.settings import ROOT  # noqa: E402
 

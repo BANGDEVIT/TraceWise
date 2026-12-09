@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.fakes import FakeLLM
-from tracewise import pipeline, srs, store, validate
+from tracewise import pipeline, rules, srs, store
 from tracewise.api import create_app
 from tracewise.settings import ROOT, load_settings
 
@@ -69,7 +69,7 @@ def test_fr02_nfr04_summary_is_cut_to_10_sentences(db):
         f"Câu thứ {i} nói về tiến trình trong log [E1]." for i in range(1, 13)
     )
     r = analyze("LAB-0029", db, answer(["T1003.001"], summary=long))
-    assert len(validate.SENTENCE_END.split(r["result"]["summary"])) == 10
+    assert len(rules.SENTENCE_END.split(r["result"]["summary"])) == 10
     assert any(v["rule"] == "R6" for v in r["violations"])
 
 

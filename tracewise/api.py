@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from . import evaluate, injection, pipeline, report, srs, store, validate
+from . import evaluate, injection, pipeline, report, rules, srs, store
 
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 ALERT_ID = r"^[A-Za-z0-9._:-]{1,64}$"
@@ -197,7 +197,7 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
         app.state.alerts = {a["id"]: a for a in srs.load_alerts()}
         app.state.alert_injection = {
             a["id"]: bool(
-                injection.suspicious(validate.pack_from_lines(srs.alert_lines(a)))
+                injection.suspicious(rules.pack_from_lines(srs.alert_lines(a)))
             )
             for a in app.state.alerts.values()
         }

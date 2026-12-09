@@ -2,7 +2,7 @@
 
 import json
 
-from tracewise import evaluate, srs, validate
+from tracewise import evaluate, rules, srs
 
 LABELS = srs.load_labels(srs.LABELS_V1)
 ALERTS = {a["id"]: a for a in srs.load_alerts()}
@@ -13,9 +13,7 @@ def fake_run(
     alert_id, codes, raw=None, status="ok", with_rule=True, violations=(), du=None
 ):
     """Bản ghi chạy tối thiểu, giống dict pipeline.analyze trả về."""
-    pack = validate.pack_from_lines(
-        srs.alert_lines(ALERTS[alert_id], with_rule=with_rule)
-    )
+    pack = rules.pack_from_lines(srs.alert_lines(ALERTS[alert_id], with_rule=with_rule))
     du = bool(codes) if du is None else du
     teacher = (
         None

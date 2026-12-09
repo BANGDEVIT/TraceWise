@@ -12,5 +12,6 @@ testpaths = ["tests"]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["tracewise"]
+[tool.setuptools.packages.find]
+# tìm cả các gói con (tracewise/rules, tracewise/api, ...) khi tách thư mục
+include = ["tracewise*"]
