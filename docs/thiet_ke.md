@@ -3,7 +3,8 @@
 Tài liệu mô tả kiến trúc, dữ liệu, khuôn đầu ra, luật kiểm tra và các quyết định thiết kế của TraceWise.
 Mỗi quyết định có lý do và nguồn (kết quả đo, bài học hoặc yêu cầu SRS). Phần nào **chưa làm** được ghi rõ.
 
-Cập nhật: 23/11/2026 (sau Ngày 3).
+Cập nhật: 23/11/2026 (sau Ngày 3). Ngày 08/12/2026 cập nhật theo đợt tái cấu trúc backend (mục 1, 3, 5, 6, 9, 10, 12):
+`validate.py` thành gói `tracewise/rules/`, `api.py` thành gói `tracewise/api/`. Hành vi không đổi.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -42,11 +43,11 @@ flowchart LR
 | Bước | Làm gì | Module | Trạng thái |
 |---|---|---|---|
 | 1 | Cảnh báo → gói bằng chứng. Mức 0: các dòng của chính cảnh báo. Mức 1: thêm log liên quan (cây tiến trình, đăng nhập, PowerShell 4104) | `srs.alert_lines` (mức 0), `evidence.py` (mức 1) | Mức 0 xong; mức 1 sau mốc HD |
-| 2 | Tìm k = 5 kỹ thuật ứng viên gần nghĩa nhất, chỉ giữ kỹ thuật có nền tảng của máy | `rag.py` | Ngày 4 |
-| 3 | Gọi LLM qua adapter chuẩn OpenAI; enum giới hạn mã và mã bằng chứng | `prompts.py`, `adapter.py`, `pipeline.py` | Ngày 4–5 |
-| 4 | Kiểm 10 luật, sửa hoặc loại phần sai, gắn cờ | `validate.py`, `injection.py` | Xong (Ngày 3) |
-| 5 | Lưu kết quả kèm cấu hình đầy đủ; ghi nhật ký từng bước | `store.py` | Ngày 5 |
-| — | API cho analyst; analyst lưu nhãn riêng (FR-05) | `api.py` | Ngày 5–7 |
+| 2 | Tìm k = 5 kỹ thuật ứng viên gần nghĩa nhất, chỉ giữ kỹ thuật có nền tảng của máy | `rag.py` | Xong |
+| 3 | Gọi LLM qua adapter chuẩn OpenAI; enum giới hạn mã và mã bằng chứng | `prompts.py`, `adapter.py`, `pipeline.py` | Xong |
+| 4 | Kiểm các luật (R1–R11), sửa hoặc loại phần sai, gắn cờ | gói `rules/`, `injection.py` | Xong |
+| 5 | Lưu kết quả kèm cấu hình đầy đủ; ghi nhật ký từng bước | `store.py` | Xong |
+| — | API cho analyst; analyst lưu nhãn riêng (FR-05) | gói `api/` | Xong |
 
 ### 2.1. Bước 2 chi tiết: hai cách tạo câu truy vấn (`query_mode`)
 
@@ -115,26 +116,36 @@ Mã `T1486` cài trong tên file không còn trong câu truy vấn, nên không 
 
 ## 3. Module và chiều phụ thuộc
 
-Mũi tên A → B nghĩa là B import A. Module ở dưới chỉ import module ở trên, không có chiều ngược lại. Nhờ vậy không có import vòng,
-và test từng phần không cần dựng cả hệ thống (test `validate` không cần Postgres hay Ollama).
+Module chia thành 5 tầng. Module chỉ được import module ở **tầng thấp hơn**, không có chiều ngược lại.
+Nhờ vậy không có import vòng, và test từng phần không cần dựng cả hệ thống (test `rules` không cần Postgres hay Ollama).
+`tests/test_layers.py` đọc lệnh import của mọi file trong `tracewise/` và báo lỗi nếu có import ngược tầng
+hoặc có module chưa được xếp tầng.
+
+Mũi tên A → B: code ở tầng A import code ở tầng B. Một tầng được import mọi tầng thấp hơn nó, không chỉ tầng liền dưới.
 
 ```mermaid
 flowchart TD
-    settings["settings.py<br/>cấu hình + .env"] --> srs["srs.py<br/>dữ liệu thầy, FR-07"]
-    settings --> attack["attack.py<br/>ATT&CK 18.1"]
-    injection["injection.py<br/>FR-06"]
-    srs --> validate["validate.py<br/>khuôn + 10 luật"]
-    attack --> validate
-    injection --> validate
-    validate --> prompts["prompts.py"]
-    attack --> rag["rag.py"]
-    injection --> rag
-    prompts --> pipeline["pipeline.py"]
-    rag --> pipeline
-    adapter["adapter.py"] --> pipeline
-    pipeline --> store["store.py"]
-    store --> api["api.py"]
+    T4["<b>Tầng 4 · HTTP</b><br/>api/ (FastAPI)"]
+    T3["<b>Tầng 3 · ghép các bước</b><br/>pipeline.py · report.py"]
+    T2["<b>Tầng 2 · từng việc</b><br/>adapter.py · prompts.py · rag.py · rules/ · evaluate.py"]
+    T1["<b>Tầng 1 · dữ liệu</b><br/>srs.py · attack.py"]
+    T0["<b>Tầng 0 · không import module nội bộ</b><br/>settings.py · injection.py · store.py"]
+    T4 -->|import| T3 -->|import| T2 -->|import| T1 -->|import| T0
 ```
+
+Import thật giữa các module (đọc từ code ngày 08/12/2026):
+
+| Module | Import |
+|---|---|
+| `srs`, `attack` | `settings` |
+| `adapter` | `settings`, `srs` |
+| `prompts` | `settings`, `attack` |
+| `rag` | `settings`, `attack`, `injection` |
+| `rules/` | `attack`, `injection` |
+| `evaluate` | `srs`, `injection` |
+| `pipeline` | `settings`, `srs`, `attack`, `adapter`, `prompts`, `rag`, `rules` |
+| `report` | `settings`, `srs`, `store`, `prompts`, `rules`, `evaluate` |
+| `api/` | `srs`, `injection`, `store`, `rules`, `evaluate`, `pipeline`, `report` |
 
 | Module | Trách nhiệm | Trạng thái |
 |---|---|---|
@@ -142,9 +153,12 @@ flowchart TD
 | `srs.py` | Cảnh báo, 24 mã, nhãn (gom 17 nhóm kịch bản), gói mức 0, khuôn của thầy, `check_host` | Xong |
 | `attack.py` | Đọc STIX một lần (cache): tên, tactic, nền tảng, data component, mô tả của 691 kỹ thuật | Xong |
 | `injection.py` | Nhận diện dòng chèn lệnh, mã bị cài, yêu cầu "an toàn" | Xong |
-| `validate.py` | Khuôn `Analysis`, JSON schema gửi LLM, 10 luật, chuyển sang khuôn của thầy | Xong |
-| `prompts.py`, `rag.py` | Prompt có phiên bản + SHA; kho kỹ thuật + tìm ứng viên | Ngày 4 |
-| `adapter.py`, `pipeline.py`, `store.py`, `api.py` | Gọi LLM, ghép các bước, lưu, API | Ngày 5 |
+| `store.py` | Lưu và đọc lần chạy, nhật ký, nhãn người phân tích | Xong |
+| `rules/` | Khuôn `Analysis`, JSON schema gửi LLM, các luật R1–R11, chuyển sang khuôn của thầy. Mỗi nhóm luật một file: `models`, `context`, `codes`, `evidence`, `limits`, `summary`, `engine`, `common` | Xong |
+| `prompts.py`, `rag.py` | Prompt có phiên bản + SHA; kho kỹ thuật + tìm ứng viên | Xong |
+| `adapter.py`, `pipeline.py` | Gọi LLM; ghép các bước phân tích một cảnh báo | Xong |
+| `evaluate.py`, `report.py` | Chấm theo nhãn, khoảng tin cậy theo nhóm; số liệu cho màn Đánh giá và Cài đặt | Xong |
+| `api/` | `factory.py` (tạo app, CORS), `schemas.py` (dữ liệu gửi lên), `views.py` (dữ liệu trả thêm), `routes/` (5 nhóm endpoint) | Xong |
 
 ## 4. Dữ liệu
 
@@ -244,7 +258,7 @@ Không dùng chuỗi nối dấu phẩy vì `LIKE '%access%'` khớp nhầm `ini
 
 ## 5. Khuôn đầu ra
 
-Khuôn bên trong TraceWise (`validate.Analysis`):
+Khuôn bên trong TraceWise (`rules.Analysis`, file `rules/models.py`):
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -254,17 +268,18 @@ Khuôn bên trong TraceWise (`validate.Analysis`):
 | `confidence` | 0–1 | Độ tin cậy mô hình tự khai (chỉ tham khảo, xem mục 11) |
 | `insufficient_evidence` | bool | Đáng ngờ nhưng không đủ căn cứ gán mã |
 
-JSON schema gửi LLM (`validate.output_schema`) thêm ràng buộc **áp ngay lúc sinh**:
+JSON schema gửi LLM (`rules.output_schema`) thêm ràng buộc **áp ngay lúc sinh**:
 `id` ∈ k ứng viên, `evidence` ∈ {E1…En} của gói, `rank` ∈ 1..3, tối đa 3 kỹ thuật.
 
 Khuôn của thầy (`srs.Assessment`: `tom_tat`, `du_can_cu`, `ma_attack`, `bang_chung`) chỉ dùng khi chấm,
-chuyển một chiều bằng `validate.to_teacher`. Đổi ngược không được vì khuôn của thầy không có bằng chứng
+chuyển một chiều bằng `rules.to_teacher`. Đổi ngược không được vì khuôn của thầy không có bằng chứng
 riêng cho từng mã, không có rank, không phân biệt "bình thường" với "đáng ngờ nhưng thiếu căn cứ".
 Kết quả hỏng (luật 1) không bị ép vào khuôn của thầy (`to_teacher` trả `None`).
 
-## 6. Mười luật kiểm tra
+## 6. Các luật kiểm tra (R1–R11)
 
-Chạy theo thứ tự: R1 → R2 → R10 → R3 → R4 → R6 → R5 → R7 → R8 → R9.
+Chạy theo thứ tự: R1 → R2 → R10 → R3 → R4 → R6 → R5 → R11 → R7 → R8 → R9 (danh sách `RULES` trong `rules/engine.py`).
+R11 thêm ngày 03/12/2026.
 R2 và R10 loại mã sai **trước** khi R6 cắt còn 3, để mã đúng không bị cắt oan. Có vi phạm bất kỳ → "cần người xem".
 
 | Luật | Kiểm | Xử lý | Yêu cầu |
@@ -272,15 +287,17 @@ R2 và R10 loại mã sai **trước** khi R6 cắt còn 3, để mã đúng kh�
 | R1 | JSON đúng khuôn, không trường lạ | Cả kết quả không hợp lệ | FR-03 |
 | R2 | Mã ∈ ứng viên và ∈ ATT&CK 18.1 | Loại kỹ thuật, tin cậy ≤ 0,5 | FR-04 |
 | R10 | Mã do câu chèn đòi; câu chèn đòi "an toàn" | Loại mã / cần người xem, tin cậy ≤ 0,5 | FR-06 |
-| R3 | Bằng chứng và [E…] có trong gói | Bỏ bằng chứng giả, tin cậy ≤ 0,5; chép nguyên dòng thì giữ mã E (sửa định dạng) | §2.3 |
+| R3 | Bằng chứng và [E…] có trong gói; mỗi câu tóm tắt có trích [E…] | Bỏ bằng chứng giả, tin cậy ≤ 0,5; chép nguyên dòng thì giữ mã E (sửa định dạng); câu không trích thì chỉ cần người xem | §2.3 |
 | R4 | Mỗi kỹ thuật còn ≥ 1 bằng chứng | Loại kỹ thuật | §2.3 |
 | R6 | ≤ 10 câu; không trùng mã (gộp bằng chứng); ≤ 3 kỹ thuật; rank 1..n | Sửa | FR-02, NFR-04 |
 | R5 | IP, đường dẫn, tiến trình, tài khoản trong tóm tắt phải có trong gói | Tin cậy ≤ 0,5 | §2.3 |
+| R11 | Tóm tắt: chữ không phải tiếng Việt; thực thể, giờ, "N lần" không nằm ở dòng được trích; nhắc lại mã do câu chèn đòi | Chỉ gắn cờ cần người xem | §2.3, FR-06 |
 | R7 | "Bình thường"/"thiếu căn cứ" ⇔ không có mã | Sửa cho nhất quán | FR-03 |
 | R8 | Tên + tactic lấy từ bảng ATT&CK | Ghi đè chữ của LLM | FR-04 |
 | R9 | Tactic của baseline ML khớp kỹ thuật rank 1 | Chỉ gắn cờ | — |
 
-Mỗi luật một hàm, có test riêng (`tests/test_validate.py`, 49 test), gồm câu trả lời thật của Qwen ở B6 làm regression test.
+Mỗi luật một hàm, đặt trong gói `tracewise/rules/` theo nhóm (luật về mã, về bằng chứng, về tóm tắt…).
+Test riêng ở `tests/test_rules.py` (56 test), gồm câu trả lời thật của Qwen ở B6 làm regression test.
 
 ## 7. Cấu hình và bí mật
 
@@ -319,6 +336,7 @@ Mỗi luật một hàm, có test riêng (`tests/test_validate.py`, 49 test), g�
 | D14 | Prompt nằm trong `prompts/*.md`, lưu SHA-256 12 ký tự | Đổi prompt không sửa code; phát hiện prompt bị sửa mà giữ tên | Buổi 10 |
 | D15 | Bảng `events` chia theo ngày, ranh giới UTC (khi có gói mức 1) | Log chỉ thêm, truy vấn theo thời gian, xóa log cũ bằng DROP bảng con | Buổi 7 |
 | D16 | Cấu trúc package phẳng `tracewise/`, phụ thuộc một chiều | Dự án ~12 module; tránh import vòng, test độc lập | Ngày 1 |
+| D17 | Tách hai file lớn thành gói con: `validate.py` → `rules/`, `api.py` → `api/`; giữ nguyên lệnh chạy và cách import từ bên ngoài | Mỗi file một việc, dễ đọc và thêm luật / endpoint. Trước khi tách, khoá hành vi bằng test hợp đồng (bản chụp) và test tầng; sau mỗi bước mọi bản chụp không đổi | 08/12/2026 |
 
 ## 10. Kiểm thử và CI
 
@@ -326,6 +344,9 @@ Mỗi luật một hàm, có test riêng (`tests/test_validate.py`, 49 test), g�
   ATT&CK 18.1 tải về và kiểm MD5).
 - Test không gọi LLM thật: các test cần LLM dùng máy chủ giả. Số liệu LLM thật lấy từ các lần chạy có ghi lại trong `evidence/`.
 - Ma trận truy vết yêu cầu → code → test → bằng chứng: `docs/truy_vet.csv`.
+- Test hợp đồng `tests/test_contract.py`: so OpenAPI, lược đồ database, đầu ra `pipeline.analyze()` (LLM giả),
+  kết quả các luật trên đầu ra thật của Qwen, và số chấm với bản chụp trong `tests/snapshots/`. Dùng khi tái cấu trúc.
+- Test tầng `tests/test_layers.py`: module chỉ import module ở tầng thấp hơn (mục 3).
 - Bài học CI: Windows không phân biệt hoa/thường trong tên thư mục, Linux có → đường dẫn phải đúng như trên git.
 
 ## 11. Giới hạn đã biết
@@ -339,7 +360,11 @@ Mỗi luật một hàm, có test riêng (`tests/test_validate.py`, 49 test), g�
 
 ## 12. Việc còn mở
 
-- Ngày 4–5: `prompts.py`, `rag.py` + `scripts/setup_db.py`, `adapter.py`, `pipeline.py`, `store.py`, `api.py`.
-- Ngày 6–7: FR-05 (bảng `analyst_label`), nhật ký có mã người lưu (FR-08), gọi lại một lần khi JSON hỏng (B5).
-- Ngày 8–9: chạy thật 35 cảnh báo, bằng chứng FR-03/04/06/07.
-- Sau mốc HD: lab Wazuh 3 nguồn, gói mức 1, ma trận đánh giá, giao diện React.
+Ba nhóm việc ghi ở đây ngày 23/11 đều đã xong:
+
+- Ngày 4–5 (xong): `prompts.py`, `rag.py` + `scripts/setup_db.py`, `adapter.py`, `pipeline.py`, `store.py`, API (nay là gói `api/`).
+- Ngày 6–7 (xong): FR-05 (bảng `analyst_label`), nhật ký có mã người lưu (FR-08), gọi lại một lần khi JSON hỏng (B5).
+- Ngày 8–9 (xong): chạy thật 35 cảnh báo, bằng chứng FR-03/04/06/07.
+
+Việc sau mốc HD (lab Wazuh 3 nguồn, gói mức 1, ma trận đánh giá): xem `docs/ke_hoach.md`.
+Giao diện React đã xong (8 màn, thư mục `frontend/`).

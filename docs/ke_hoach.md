@@ -93,4 +93,9 @@ Lưu ý: mỗi cảnh báo ~2–3 phút trên CPU → mỗi cấu hình ~1–2 g
 - [ ] Giao diện React: xem kết quả, lưu nhãn, đăng nhập (nguoi_luu lấy từ tài khoản)
 - [ ] SRS theo ISO/IEC/IEEE 29148; nhờ Hào chấm tay độc lập 10 tóm tắt
 
-
+## Tái cấu trúc backend (08/12/2026)
+- [x] Lưới an toàn: test hợp đồng (bản chụp) + test tầng (08/12)
+- [x] `validate.py` thành gói `rules/` (08/12)
+- [x] `api.py` thành gói `api/` (08/12)
+- [x] Cập nhật `docs/truy_vet.csv`, `docs/thiet_ke.md`, README, hướng dẫn đọc code (08/12)
+- [ ] `store.py` thành `db/`: bỏ qua, sát hạn nộp

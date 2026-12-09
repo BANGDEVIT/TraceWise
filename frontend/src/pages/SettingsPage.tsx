@@ -312,7 +312,7 @@ export function SettingsPage() {
               `${c.attack.file} · ${c.attack.whitelist} kỹ thuật`,
             ],
             ["Phiên bản ATT&CK", `Enterprise ${c.attack.version}`],
-            ["Luật hậu kiểm", `tracewise/validate.py · ${c.rules} luật`],
+            ["Luật hậu kiểm", `tracewise/rules/ · ${c.rules} luật`],
           ]}
         />
         <details className="rounded-lg border border-line">
