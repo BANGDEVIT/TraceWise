@@ -78,7 +78,7 @@ CASES = {
 
 
 def schema(enum):
-    """Cùng dạng với validate.output_schema: $defs + $ref, enum cho id, tối đa 3 kỹ thuật."""
+    """Cùng dạng với rules.output_schema: $defs + $ref, enum cho id, tối đa 3 kỹ thuật."""
     return {
         "type": "object",
         "additionalProperties": False,  # 	Chỉ được có các khóa trong properties. Có khóa lạ là sai
