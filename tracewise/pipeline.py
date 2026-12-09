@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import prompts, rag, srs, validate
+from . import prompts, rag, rules, srs
 from .adapter import LLMError, OpenAICompatClient
 from .attack import Technique, load_attack
 from .settings import Settings, load_settings
@@ -125,7 +125,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         # 1. gói bằng chứng mức 0
         t0 = time.perf_counter()
         lines = srs.alert_lines(alert, with_rule=with_rule)
-        pack = validate.pack_from_lines(lines)
+        pack = rules.pack_from_lines(lines)
         run["pack"] = pack
         event("pack", t0, level=0, lines=len(pack))
 
@@ -176,8 +176,8 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         run["candidates"] = codes
 
         # 3. LLM phân tích, enum = ứng viên. JSON hỏng thì gọi lại (B5), bị cắt thì gấp đôi max_tokens
-        schema = validate.output_schema(codes, list(pack))
-        ctx = validate.make_context(pack, codes, svc.attack)
+        schema = rules.output_schema(codes, list(pack))
+        ctx = rules.make_context(pack, codes, svc.attack)
         max_tokens = s.llm.max_tokens
         for attempt in range(1, s.llm.json_retries + 2):
             t0 = time.perf_counter()
@@ -209,7 +209,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
 
             # 4. 10 luật
             t0 = time.perf_counter()
-            report = validate.validate(reply.content, ctx)
+            report = rules.validate(reply.content, ctx)
             if report["valid"] or attempt > s.llm.json_retries:
                 break
             if reply.finish_reason == "length":
@@ -227,7 +227,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
             needs_review=report["needs_review"],
             result=report["result"],
             violations=report["violations"],
-            teacher=validate.to_teacher(report),
+            teacher=rules.to_teacher(report),
         )
         event(
             "validate",

@@ -1,7 +1,7 @@
 """injection.py: bắt đủ 3 ca chèn prompt của thầy, không báo nhầm 32 cảnh báo còn lại (FR-06)."""
 
 from tracewise import injection, srs
-from tracewise.validate import pack_from_lines
+from tracewise.rules import pack_from_lines
 
 
 def packs():

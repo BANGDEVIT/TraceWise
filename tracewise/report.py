@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import evaluate, prompts, srs, store, validate
+from . import evaluate, prompts, rules, srs, store
 from .settings import ROOT, Settings
 
 LABEL_FILES = {"v1": srs.LABELS_V1, "v2": srs.LABELS_V2}
@@ -186,7 +186,7 @@ def config_view(s: Settings, attack_version: str, whitelist_size: int, conn) -> 
             "whitelist": whitelist_size,
             "file": "data/srs/attack_subset.csv",
         },
-        "rules": len(validate.RULES) + 1,  # + R1 (kiểm JSON) chạy trước danh sách RULES
+        "rules": len(rules.RULES) + 1,  # + R1 (kiểm JSON) chạy trước danh sách RULES
         # conn.info không bao giờ chứa mật khẩu; chỉ lấy host, cổng, tên database
         "db": {
             "host": conn.info.host,
