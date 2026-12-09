@@ -4,7 +4,7 @@
  */
 import type { AlertInput } from "../api/types";
 
-export const MAX_ALERTS = 10; // mỗi cảnh báo mất 20–40 giây, quá nhiều thì phải chờ lâu
+export const MAX_ALERTS = 35; // mỗi cảnh báo mất 20–40 giây, quá nhiều thì phải chờ lâu
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ALERT_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
