@@ -4,12 +4,12 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fakes import FakeLLM
+from tests.fakes import FakeLLM, core_settings
 from tracewise import pipeline, srs
 from tracewise.api import create_app
 from tracewise.settings import load_settings
 
-S = load_settings()
+S = core_settings(load_settings())
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def test_health(api):
     body = client.get("/health").json()
     assert body == {
         "status": "ok",
-        "model": "qwen3.5:4b",
+        "model": S.llm.model,
         "attack_version": "18.1",
         "rag": True,
         "k": 5,

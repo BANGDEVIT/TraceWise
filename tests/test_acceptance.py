@@ -11,12 +11,12 @@ from urllib.parse import urlparse
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fakes import FakeLLM
+from tests.fakes import FakeLLM, core_settings
 from tracewise import pipeline, rules, srs, store
 from tracewise.api import create_app
 from tracewise.settings import ROOT, load_settings
 
-S = load_settings()
+S = core_settings(load_settings())
 ALERTS = {a["id"]: a for a in srs.load_alerts()}
 WHITELIST = set(srs.whitelist_codes())
 

@@ -18,10 +18,16 @@ def bag_of_words(text, dim=768):
 
 
 def first_candidate_answer(body):
-    """Câu trả lời 'ngoan': chọn ứng viên đầu tiên trong enum, trích dòng E1."""
-    tech = body["response_format"]["json_schema"]["schema"]["$defs"]["Technique"][
-        "properties"
-    ]
+    """Câu trả lời 'ngoan' mặc định cho cả PromptArmor, FR-02 diễn giải, và phân tích ATT&CK."""
+    schema = (body.get("response_format") or {}).get("json_schema", {}).get("schema")
+    if schema and "$defs" not in schema and "injection_detected" in schema.get("properties", {}):
+        return json.dumps({"injection_text": "", "injection_detected": False})
+    if not schema:
+        prompt_text = (body.get("messages") or [{}])[-1].get("content", "")
+        eids = re.findall(r"\[(E\d+)\]", prompt_text)
+        eid = eids[-1] if eids else "E1"
+        return f"Hành vi có thể liên quan đến dấu hiệu được ghi nhận trong bằng chứng [{eid}]."
+    tech = schema["$defs"]["Technique"]["properties"]
     return json.dumps(
         {
             "verdict": "suspicious",
@@ -38,6 +44,16 @@ def first_candidate_answer(body):
             "insufficient_evidence": False,
         },
         ensure_ascii=False,
+    )
+
+
+def core_settings(settings):
+    """Bản sao cấu hình tắt PromptArmor và FR-02 cho các test chỉ kiểm luồng ATT&CK lõi."""
+    return settings.model_copy(
+        update={
+            "promptarmor": settings.promptarmor.model_copy(update={"enabled": False}),
+            "fr02": settings.fr02.model_copy(update={"enabled": False}),
+        }
     )
 
 

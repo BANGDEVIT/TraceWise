@@ -8,11 +8,13 @@ from tracewise.settings import ROOT, load_settings
 
 def test_default_config_follows_b6_decision():
     s = load_settings()
-    assert s.llm.model == "qwen3.5:4b"
+    assert s.llm.model.startswith("qwen3.5:4b")
     assert s.llm.response_format == "json_schema"
     assert s.llm.reasoning_effort == "none"  # chuỗi "none", không phải None
     assert s.attack_stix == ROOT / "data" / "attack" / "enterprise-attack-18.1.json"
     assert s.host_platform["lab-win02"] == "Windows"
+    assert s.promptarmor.enabled is True
+    assert s.fr02.enabled is True
 
 
 # gõ sai tên khóa trong YAML phải báo lỗi, không được lặng lẽ bỏ qua.

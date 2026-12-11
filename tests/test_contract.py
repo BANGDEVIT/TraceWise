@@ -13,14 +13,14 @@ import json
 
 import pytest
 
-from tests.fakes import FakeLLM
+from tests.fakes import FakeLLM, core_settings
 from tests.snapshot import assert_snapshot
 from tracewise import evaluate, pipeline, rules, srs
 from tracewise.api import create_app
 from tracewise.attack import load_attack
 from tracewise.settings import ROOT, load_settings
 
-S = load_settings()
+S = core_settings(load_settings())
 # Chỉ các lượt đã commit, để máy ai có thêm lượt chạy thử riêng cũng ra cùng bản chụp với CI
 RUN_BATCHES = ("lab35_a", "lab35_a2", "lab35_b")
 RUN_FILES = [ROOT / "results" / "runs" / f"{b}.jsonl" for b in RUN_BATCHES]
