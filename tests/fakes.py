@@ -48,11 +48,11 @@ def first_candidate_answer(body):
 
 
 def core_settings(settings):
-    """Bản sao cấu hình tắt PromptArmor và FR-02 cho các test chỉ kiểm luồng ATT&CK lõi."""
+    """Bản sao cấu hình tắt PromptArmor và tóm tắt ngữ cảnh cho các test chỉ kiểm luồng ATT&CK lõi."""
     return settings.model_copy(
         update={
             "promptarmor": settings.promptarmor.model_copy(update={"enabled": False}),
-            "fr02": settings.fr02.model_copy(update={"enabled": False}),
+            "context_summary": settings.context_summary.model_copy(update={"enabled": False}),
         }
     )
 

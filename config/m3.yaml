@@ -40,7 +40,7 @@ promptarmor:
   max_tokens: 512
   escalate_review: true # sanitized / review_required thì needs_review = true
 
-fr02:
+context_summary:
   enabled: true
   interpretation: true # false: chỉ Thẻ cảnh báo + Sự kiện, không gọi LLM
   verify: true

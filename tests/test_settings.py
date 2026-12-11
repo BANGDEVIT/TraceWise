@@ -14,7 +14,7 @@ def test_default_config_follows_b6_decision():
     assert s.attack_stix == ROOT / "data" / "attack" / "enterprise-attack-18.1.json"
     assert s.host_platform["lab-win02"] == "Windows"
     assert s.promptarmor.enabled is True
-    assert s.fr02.enabled is True
+    assert s.context_summary.enabled is True
 
 
 # gõ sai tên khóa trong YAML phải báo lỗi, không được lặng lẽ bỏ qua.

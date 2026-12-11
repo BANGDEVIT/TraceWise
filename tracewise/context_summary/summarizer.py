@@ -173,8 +173,8 @@ class LLMReply:
 
 
 @dataclass
-class FR02Result:
-    """Cấu trúc đầu ra thống nhất của module FR-02."""
+class ContextSummaryResult:
+    """Cấu trúc đầu ra thống nhất của module tóm tắt ngữ cảnh (FR-02)."""
 
     alert_id: str
     mode: str
@@ -1102,7 +1102,7 @@ def summarize_alert(
     max_tokens: int | None = None,
     max_interpretation_sentences: int | None = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
-) -> FR02Result:
+) -> ContextSummaryResult:
     """Điểm vào chính của module độc lập FR-02 (V2.8 + tích hợp cổng 3 trạng thái PromptArmor)."""
     alert = normalize_alert_line(raw_alert)
     evidence = extract_normalized_evidence(
@@ -1355,7 +1355,7 @@ def summarize_alert(
     if pi_gate_info is not None:
         verification_payload["promptarmor"] = pi_gate_info
 
-    return FR02Result(
+    return ContextSummaryResult(
         alert_id=str(alert.get("id", "")),
         mode=mode,
         review_status=review_status,

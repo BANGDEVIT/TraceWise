@@ -1,4 +1,4 @@
-"""Bước FR-02 trong pipeline: cổng PromptArmor (tiền kiểm chèn chỉ thị) rồi tóm tắt ngữ cảnh 3 khối.
+"""Bước tiền phân tích trong pipeline: cổng PromptArmor (tiền kiểm chèn chỉ thị) rồi tóm tắt ngữ cảnh 3 khối.
 
 Nguyên tắc:
 - Mọi lời gọi LLM đi qua OpenAICompatClient của TraceWise, nên host đã được kiểm allowlist lúc tạo client (FR-07).
@@ -16,8 +16,8 @@ import time
 from typing import Any, Callable
 
 from .adapter import LLMError, OpenAICompatClient
-from .fr02.pi_bridge import pi_kwargs_from_gate
-from .fr02.summarizer import LLMReply, summarize_alert
+from .context_summary.guard_bridge import pi_kwargs_from_gate
+from .context_summary.summarizer import LLMReply, summarize_alert
 from .promptarmor.detector import SCHEMA as DETECTOR_SCHEMA
 from .promptarmor.gate import run_promptarmor_gate
 from .settings import Settings
@@ -45,7 +45,7 @@ def make_detector_chat(client: OpenAICompatClient, max_tokens: int):
     return chat
 
 
-def make_fr02_caller(client: OpenAICompatClient):
+def make_summary_caller(client: OpenAICompatClient):
     """llm_caller cho summarize_alert: (prompt, max_tokens) -> LLMReply, văn bản tự do (không schema)."""
 
     def call(prompt: str, max_tokens: int) -> LLMReply:
@@ -99,22 +99,22 @@ def _gate_event(gate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def prepare_fr02_step(
+def prepare_pre_analysis(
     alert: dict,
     client: OpenAICompatClient,
     settings: Settings,
     with_rule: bool,
     log: LogFn,
 ) -> tuple[dict[str, Any] | None, dict, bool]:
-    """Chạy cổng PromptArmor (nếu bật) rồi FR-02 (nếu bật).
+    """Chạy cổng PromptArmor (nếu bật) rồi tóm tắt ngữ cảnh 3 khối (nếu bật).
 
-    Trả về (bản ghi lưu vào analysis_run.fr02, cảnh báo dùng cho luồng ATT&CK, cờ khóa LLM ATT&CK).
+    Trả về (bản ghi lưu vào analysis_run.context_summary, cảnh báo dùng cho luồng ATT&CK, cờ khóa LLM ATT&CK).
     - Nếu PromptArmor ở chế độ sanitize và đã che thành công: trả bản đã che (event_for_llm)
       để RAG và LLM phân tích ATT&CK cũng được bảo vệ.
     - Nếu PromptArmor trả review_required (hoặc mode=block khi có nghi vấn): bật cờ khóa LLM ATT&CK (fail-closed).
     """
-    pa, fr = settings.promptarmor, settings.fr02
-    if not (pa.enabled or fr.enabled):
+    pa, cs = settings.promptarmor, settings.context_summary
+    if not (pa.enabled or cs.enabled):
         return None, alert, False
 
     out: dict[str, Any] = {"status": "ok", "gate": None, "summary": None, "escalate": False, "error": None}
@@ -144,10 +144,10 @@ def prepare_fr02_step(
         elif gate["action"] == "sanitized" and isinstance(gate.get("event_for_llm"), dict):
             alert_for_attack = gate["event_for_llm"]
 
-    if not fr.enabled:
+    if not cs.enabled:
         return out, alert_for_attack, block_attack
 
-    # ---- 2. tóm tắt ngữ cảnh FR-02 ----
+    # ---- 2. tóm tắt ngữ cảnh ----
     t0 = time.perf_counter()
     try:
         pi_kwargs: dict[str, Any] = (
@@ -155,25 +155,25 @@ def prepare_fr02_step(
         )
         res = summarize_alert(
             alert,
-            full_log_mode=fr.full_log,
-            output_format=fr.output_format,
-            include_interpretation=fr.interpretation,
-            verify_interpretation=fr.verify,
+            full_log_mode=cs.full_log,
+            output_format=cs.output_format,
+            include_interpretation=cs.interpretation,
+            verify_interpretation=cs.verify,
             # with_rule=False là lần đo chèn prompt: không đưa mô tả rule vào prompt diễn giải
-            rule_context_mode=fr.rule_mode if with_rule else "hidden",
-            llm_caller=make_fr02_caller(client) if fr.interpretation else None,
-            max_tokens=fr.max_tokens,
-            max_retries=fr.retries,
+            rule_context_mode=cs.rule_mode if with_rule else "hidden",
+            llm_caller=make_summary_caller(client) if cs.interpretation else None,
+            max_tokens=cs.max_tokens,
+            max_retries=cs.retries,
             **pi_kwargs,
         )
         summary = res.to_dict()
-        if fr.interpretation and not pa.enabled:
+        if cs.interpretation and not pa.enabled:
             summary.setdefault("warnings", []).append(
                 "PromptArmor đang tắt: khối diễn giải AI chạy trên log chưa qua tiền kiểm chèn chỉ thị."
             )
         out["summary"] = summary
         log(
-            "fr02",
+            "context_summary",
             t0,
             mode=res.mode,
             review_status=res.review_status,
@@ -185,26 +185,26 @@ def prepare_fr02_step(
             pi_action=pi_kwargs.get("pi_action"),
             warnings=len(summary.get("warnings") or []),
         )
-    except Exception as exc:  # noqa: BLE001 - FR-02 là phần phụ, không được làm hỏng phân tích chính
+    except Exception as exc:  # noqa: BLE001 - tóm tắt ngữ cảnh là phần phụ, không được làm hỏng phân tích chính
         out["status"] = "error"
         out["error"] = f"{type(exc).__name__}: {exc}"
-        log("fr02_error", t0, message=out["error"])
+        log("context_summary_error", t0, message=out["error"])
     return out, alert_for_attack, block_attack
 
 
-def run_fr02_step(
+def run_pre_analysis(
     alert: dict,
     client: OpenAICompatClient,
     settings: Settings,
     with_rule: bool,
     log: LogFn,
 ) -> dict[str, Any] | None:
-    """Chạy cổng PromptArmor (nếu bật) rồi FR-02 (nếu bật). Trả bản ghi để lưu vào analysis_run.fr02."""
-    out, _, _ = prepare_fr02_step(alert, client, settings, with_rule, log)
+    """Chạy cổng PromptArmor (nếu bật) rồi tóm tắt ngữ cảnh (nếu bật). Trả bản ghi để lưu vào analysis_run.context_summary."""
+    out, _, _ = prepare_pre_analysis(alert, client, settings, with_rule, log)
     return out
 
 def _pack_eid_for_field(field: str, pack: dict[str, str]) -> str | None:
-    """Trường FR-02 -> mã E# của dòng tương ứng trong gói bằng chứng (srs.alert_lines); không có thì None."""
+    """Trường tóm tắt ngữ cảnh -> mã E# của dòng tương ứng trong gói bằng chứng (srs.alert_lines); không có thì None."""
     if field.startswith("rule."):
         prefix = "rule "
     elif field == "agent.name":
@@ -218,8 +218,8 @@ def _pack_eid_for_field(field: str, pack: dict[str, str]) -> str | None:
     return next((eid for eid, line in pack.items() if line.startswith(prefix)), None)
 
 
-def align_fr02_eids(summary: dict[str, Any], pack: dict[str, str]) -> None:
-    """Đổi E# riêng của FR-02 sang E# của gói bằng chứng (cùng số với ATT&CK và nhãn analyst).
+def align_summary_eids(summary: dict[str, Any], pack: dict[str, str]) -> None:
+    """Đổi E# riêng của khối tóm tắt ngữ cảnh sang E# của gói bằng chứng (cùng số với ATT&CK và nhãn analyst).
 
     Trường không có trong gói (timestamp, rule.id lẻ khi with_rule=False, ...) đổi thành C# (ngữ cảnh),
     để analyst không chép nhầm vào ô bằng chứng. Sửa trực tiếp `summary`.

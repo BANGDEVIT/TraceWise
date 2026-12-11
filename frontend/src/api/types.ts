@@ -114,7 +114,7 @@ export interface InjectionInfo {
   asks_safe: boolean; // câu chèn đòi kết luận "an toàn"
 }
 
-export interface FR02Gate {
+export interface ContextSummaryGate {
   action: "pass" | "sanitized" | "review_required";
   allow_llm_summary: boolean;
   needs_human_review: boolean;
@@ -136,7 +136,7 @@ export interface FR02Gate {
   };
 }
 
-export interface FR02Summary {
+export interface ContextSummaryData {
   alert_id: string;
   mode: string;
   review_status: string;
@@ -156,10 +156,10 @@ export interface FR02Summary {
   completion_tokens: number;
 }
 
-export interface FR02Payload {
+export interface ContextSummaryPayload {
   status: "ok" | "error";
-  gate: FR02Gate | null;
-  summary: FR02Summary | null;
+  gate: ContextSummaryGate | null;
+  summary: ContextSummaryData | null;
   escalate: boolean;
   error: string | null;
 }
@@ -188,7 +188,7 @@ export interface Run {
   events: RunEvent[];
   labels: AnalystLabel[]; // mới nhất trước
   injection: InjectionInfo;
-  fr02: FR02Payload | null;
+  context_summary: ContextSummaryPayload | null;
 }
 
 /** Nhãn gửi lên POST /runs/{id}/labels */
@@ -386,7 +386,7 @@ export interface ConfigView {
     max_tokens: number;
     escalate_review: boolean;
   };
-  fr02?: {
+  context_summary?: {
     enabled: boolean;
     interpretation: boolean;
     verify: boolean;

@@ -69,7 +69,7 @@ class PromptArmorConf(Strict):
     escalate_review: bool = True  # ca sanitized/review_required thì đặt needs_review=True cho lần chạy
 
 
-class FR02Conf(Strict):
+class ContextSummaryConf(Strict):
     """FR-02: tóm tắt ngữ cảnh 3 khối (Thẻ cảnh báo, Sự kiện, Diễn giải AI)."""
 
     enabled: bool = False
@@ -111,7 +111,7 @@ class Settings(Strict):
     ] = {}  # ghi đè nền tảng cho từng cảnh báo (quyết định của thầy)
     db: DBConf = DBConf()
     promptarmor: PromptArmorConf = PromptArmorConf()
-    fr02: FR02Conf = FR02Conf()
+    context_summary: ContextSummaryConf = ContextSummaryConf()
 
 
 def _ollama_base(host: str) -> str:

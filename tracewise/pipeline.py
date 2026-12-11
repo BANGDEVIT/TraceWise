@@ -15,7 +15,7 @@ import httpx
 from . import prompts, rag, rules, srs
 from .adapter import LLMError, OpenAICompatClient
 from .attack import Technique, load_attack
-from .fr02_step import prepare_fr02_step,align_fr02_eids
+from .pre_analysis import align_summary_eids, prepare_pre_analysis
 from .settings import Settings, load_settings
 
 SUMMARY_MAX_TOKENS = 120  # câu tóm tắt cho RAG chỉ 1–2 câu
@@ -103,7 +103,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         "latency_s": None,
         "attempts": 0,
         "events": [],
-        "fr02": None,  # cổng PromptArmor + tóm tắt FR-02 (None nếu hai tính năng đều tắt)
+        "context_summary": None,  # cổng PromptArmor + tóm tắt ngữ cảnh (None nếu hai tính năng đều tắt)
     }
     config = {
         "llm_model_requested": s.llm.model,
@@ -123,13 +123,13 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
             }
         )
 
-    # 0. PromptArmor + FR-02. Chạy trước để:
-    #    - làm cổng bảo vệ (sanitize/block) cho cả FR-02 lẫn RAG + LLM phân tích ATT&CK;
-    #    - không bao giờ ném lỗi ra ngoài: cổng lỗi thì khóa AI theo cơ chế fail-closed (xem fr02_step).
-    run["fr02"], alert_for_attack, block_attack = prepare_fr02_step(
+    # 0. Tiền phân tích (PromptArmor + tóm tắt ngữ cảnh 3 khối). Chạy trước để:
+    #    - làm cổng bảo vệ (sanitize/block) cho cả tóm tắt ngữ cảnh lẫn RAG + LLM phân tích ATT&CK;
+    #    - không bao giờ ném lỗi ra ngoài: cổng lỗi thì khóa AI theo cơ chế fail-closed (xem pre_analysis).
+    run["context_summary"], alert_for_attack, block_attack = prepare_pre_analysis(
         alert, svc.client, s, with_rule, event
     )
-    pi_escalate = bool(run["fr02"] and run["fr02"]["escalate"])
+    pi_escalate = bool(run["context_summary"] and run["context_summary"]["escalate"])
 
     try:
         # 1. gói bằng chứng mức 0 (luôn giữ nguyên bản gốc trong run["pack"] cho analyst & hậu kiểm R5/R10/R11)
@@ -138,9 +138,9 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         pack = rules.pack_from_lines(lines)
         run["pack"] = pack
         event("pack", t0, level=0, lines=len(pack))
-        
-        if run["fr02"] and run["fr02"].get("summary"):
-            align_fr02_eids(run["fr02"]["summary"], pack)
+
+        if run["context_summary"] and run["context_summary"].get("summary"):
+            align_summary_eids(run["context_summary"]["summary"], pack)
         llm_lines, llm_pack = lines, pack
         if not block_attack and alert_for_attack is not alert:
             cand_lines = srs.alert_lines(alert_for_attack, with_rule=with_rule)
@@ -149,15 +149,15 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
                 llm_lines = cand_lines
                 llm_pack = cand_pack
             else:
-                event("pi_pack_mismatch",t0,raw=len(pack), sanitized=len(cand_pack))
-                block_attack=True
-                if run["fr02"] and run["fr02"].get("gate"):
-                    run["fr02"]["gate"]["security_notice"] = (
+                event("pi_pack_mismatch", t0, raw=len(pack), sanitized=len(cand_pack))
+                block_attack = True
+                if run["context_summary"] and run["context_summary"].get("gate"):
+                    run["context_summary"]["gate"]["security_notice"] = (
                         "Bản log đã che lệch số dòng so với bản gốc; khóa phân tích AI."
-    )
+                    )
 
         if block_attack:
-            gate = (run["fr02"] or {}).get("gate") or {}
+            gate = (run["context_summary"] or {}).get("gate") or {}
             action = gate.get("action", "review_required")
             notice = (
                 gate.get("security_notice")

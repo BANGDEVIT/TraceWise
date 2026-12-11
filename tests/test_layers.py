@@ -15,18 +15,18 @@ LAYERS = {
     "injection": 0,
     "store": 0,
     "promptarmor": 0,
-    # 1: dữ liệu của thầy, bảng ATT&CK, tóm tắt ngữ cảnh FR-02
+    # 1: dữ liệu của thầy, bảng ATT&CK, tóm tắt ngữ cảnh
     "srs": 1,
     "attack": 1,
-    "fr02": 1,
+    "context_summary": 1,
     # 2: gọi mô hình, dựng prompt, tìm ứng viên, hậu kiểm, chấm điểm
     "adapter": 2,
     "prompts": 2,
     "rag": 2,
     "rules": 2,
     "evaluate": 2,
-    # 3: bước tiền kiểm + tóm tắt FR-02 (gọi adapter)
-    "fr02_step": 3,
+    # 3: bước tiền phân tích (PromptArmor + tóm tắt ngữ cảnh, gọi adapter)
+    "pre_analysis": 3,
     # 4: ghép các bước
     "pipeline": 4,
     "report": 4,

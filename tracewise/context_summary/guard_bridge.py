@@ -1,7 +1,7 @@
-"""Chuyển kết quả của cổng PromptArmor thành các tham số pi_* của summarize_alert.
+"""Chuyển kết quả của cổng PromptArmor thành các tham số cho `summarize_alert`.
 
-Dùng chung cho CLI chạy độc lập và cho bước FR-02 trong pipeline TraceWise,
-để quy tắc ánh xạ chỉ nằm ở MỘT chỗ.
+Dùng chung cho script chạy độc lập (`scripts/summarize_alerts.py`) và bước tiền phân tích
+(`tracewise/pre_analysis.py`) trong pipeline TraceWise, để quy tắc ánh xạ chỉ nằm ở MỘT chỗ.
 """
 
 from __future__ import annotations

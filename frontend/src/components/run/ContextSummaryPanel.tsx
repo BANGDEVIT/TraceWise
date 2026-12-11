@@ -1,4 +1,4 @@
-import type { FR02Payload } from "../../api/types";
+import type { ContextSummaryPayload } from "../../api/types";
 import { Badge, type Tone } from "../ui/Badge";
 import { Card } from "../ui/Card";
 
@@ -16,10 +16,14 @@ const REVIEW_LABEL: Record<string, { text: string; tone: Tone }> = {
   deterministic: { text: "FR-02: chỉ B1", tone: "neutral" },
 };
 
-/** Hiển thị cổng tiền kiểm PromptArmor và bản tóm tắt ngữ cảnh 3 khối FR-02. */
-export function FR02Panel({ fr02 }: { fr02: FR02Payload }) {
-  const gate = fr02.gate;
-  const sum = fr02.summary;
+/** Hiển thị cổng tiền kiểm PromptArmor và bản tóm tắt ngữ cảnh 3 khối (FR-02). */
+export function ContextSummaryPanel({
+  contextSummary,
+}: {
+  contextSummary: ContextSummaryPayload;
+}) {
+  const gate = contextSummary.gate;
+  const sum = contextSummary.summary;
   const gateMeta = gate ? GATE_LABEL[gate.action] : null;
   const sumMeta = sum ? REVIEW_LABEL[sum.review_status] : null;
 
@@ -38,12 +42,12 @@ export function FR02Panel({ fr02 }: { fr02: FR02Payload }) {
         </div>
       </div>
 
-      {fr02.status === "error" && fr02.error && (
+      {contextSummary.status === "error" && contextSummary.error && (
         <p
           role="alert"
           className="m-0 rounded-lg border border-warn-line bg-warn-weak px-3.5 py-2.5 text-sm text-warn"
         >
-          Bước FR-02 gặp lỗi ({fr02.error}); luồng phân tích ATT&CK vẫn tiếp tục bình
+          Bước tóm tắt ngữ cảnh gặp lỗi ({contextSummary.error}); luồng phân tích ATT&CK vẫn tiếp tục bình
           thường.
         </p>
       )}

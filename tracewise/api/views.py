@@ -38,7 +38,7 @@ def queue_item(row: dict) -> dict:
     except (ValueError, AttributeError):
         pass
     flagged = [v for v in row["violations"] if v["action"] != "sua"]
-    gate = ((row.get("fr02") or {}).get("gate")) or {}
+    gate = ((row.get("context_summary") or {}).get("gate")) or {}
     pi_action = gate.get("action")
     security_notice = gate.get("security_notice") or None
     reasons = [{"rule": v["rule"], "detail": v["detail"]} for v in flagged]

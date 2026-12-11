@@ -1,4 +1,4 @@
-"""CLI chạy độc lập module FR-02 (V2.8) trên file JSONL cảnh báo hoặc tập benchmark PromtArmor."""
+"""CLI chạy độc lập module tóm tắt ngữ cảnh (FR-02) trên file JSONL cảnh báo hoặc tập benchmark PromptArmor."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from typing import Any
 from urllib import error
 import sys
 
-from .evidence import escape_newlines
-from .pi_bridge import pi_kwargs_from_gate
-from .summarizer import (
+from tracewise.context_summary.evidence import escape_newlines
+from tracewise.context_summary.guard_bridge import pi_kwargs_from_gate
+from tracewise.context_summary.summarizer import (
     DEFAULT_MAX_DISPLAY_VALUE_LEN,
     DEFAULT_MAX_EXTRA_FIELDS,
     DEFAULT_MAX_LOG_LINES,
@@ -99,7 +99,7 @@ def load_promptarmor_gate(promptarmor_dir: Path | None = None):
     Nếu truyền --promptarmor-dir thì nạp động bản ngoài (promtarmor_gate.py) như phiên bản cũ.
     """
     if promptarmor_dir is None:
-        from ..promptarmor.gate import run_promptarmor_gate
+        from tracewise.promptarmor.gate import run_promptarmor_gate
         return run_promptarmor_gate
     p = str(promptarmor_dir.resolve())
     if p not in sys.path:

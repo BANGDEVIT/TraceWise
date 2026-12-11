@@ -296,7 +296,7 @@ export function SettingsPage() {
         </Section>
       </div>
 
-      {(c.promptarmor || c.fr02) && (
+      {(c.promptarmor || c.context_summary) && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-5">
           {c.promptarmor && (
             <Section
@@ -316,20 +316,20 @@ export function SettingsPage() {
               />
             </Section>
           )}
-          {c.fr02 && (
+          {c.context_summary && (
             <Section
-              id="fr02"
+              id="context_summary"
               title="Tóm tắt ngữ cảnh 3 khối"
               note="FR-02"
             >
               <KeyValues
                 rows={[
-                  ["Trạng thái", c.fr02.enabled ? "bật" : "tắt"],
-                  ["Diễn giải AI (B2)", c.fr02.interpretation ? "bật" : "tắt (chỉ B1)"],
-                  ["Hậu kiểm diễn giải", c.fr02.verify ? "bật" : "tắt"],
-                  ["Ngữ cảnh rule", c.fr02.rule_mode],
-                  ["Full log", c.fr02.full_log],
-                  ["Thử lại khi lỗi", `${c.fr02.retries} lần`],
+                  ["Trạng thái", c.context_summary.enabled ? "bật" : "tắt"],
+                  ["Diễn giải AI (B2)", c.context_summary.interpretation ? "bật" : "tắt (chỉ B1)"],
+                  ["Hậu kiểm diễn giải", c.context_summary.verify ? "bật" : "tắt"],
+                  ["Ngữ cảnh rule", c.context_summary.rule_mode],
+                  ["Full log", c.context_summary.full_log],
+                  ["Thử lại khi lỗi", `${c.context_summary.retries} lần`],
                 ]}
               />
             </Section>
