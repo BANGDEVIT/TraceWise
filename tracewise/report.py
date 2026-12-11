@@ -170,6 +170,8 @@ def config_view(s: Settings, attack_version: str, whitelist_size: int, conn) -> 
             "dim": s.embed.dim,
         },
         "analysis": s.analysis.model_dump(),
+        "promptarmor": s.promptarmor.model_dump(),
+        "fr02": s.fr02.model_dump(),
         "host_platform": s.host_platform,
         "alert_platform": getattr(s, "alert_platform", {}),
         "allowlist": sorted(srs.load_allowlist(s.allowlist_file)),

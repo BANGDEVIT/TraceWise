@@ -88,12 +88,16 @@ class OpenAICompatClient:
         messages: list[dict],
         schema: dict | None = None,
         max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> ChatReply:
-        """Gọi /chat/completions. Có schema thì máy chủ ép đầu ra theo schema (enum áp lúc sinh, B6)."""
+        """Gọi /chat/completions. Có schema thì máy chủ ép đầu ra theo schema (enum áp lúc sinh, B6).
+
+        temperature=None dùng giá trị trong cấu hình; PromptArmor đặt 0.2 ở lần gọi lại để thoát khỏi đầu ra hỏng.
+        """
         body = {
             "model": self.llm.model,
             "messages": messages,
-            "temperature": self.llm.temperature,
+            "temperature": self.llm.temperature if temperature is None else temperature,
             "seed": self.llm.seed,
             "max_tokens": max_tokens or self.llm.max_tokens,
         }

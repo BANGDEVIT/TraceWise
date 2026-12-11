@@ -18,7 +18,10 @@ def review_queue(request: Request):
     """
     items = [queue_item(r) for r in store.review_queue(request.app.state.svc.conn)]
     return sorted(
-        items, key=lambda it: not it["injection"]
+        items,
+        key=lambda it: not (
+            it["injection"] or it.get("pi_action") not in (None, "pass")
+        ),
     )  # sort ổn định: giữ thứ tự mới nhất trước
 
 

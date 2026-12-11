@@ -1,0 +1,203 @@
+"""Bước FR-02 trong pipeline: cổng PromptArmor (tiền kiểm chèn chỉ thị) rồi tóm tắt ngữ cảnh 3 khối.
+
+Nguyên tắc:
+- Mọi lời gọi LLM đi qua OpenAICompatClient của TraceWise, nên host đã được kiểm allowlist lúc tạo client (FR-07).
+- Bước này KHÔNG BAO GIỜ ném lỗi ra ngoài: hỏng thì ghi nhật ký và trả bản ghi status="error",
+  phân tích ATT&CK vẫn chạy tiếp.
+- Cổng lỗi thì khóa khối diễn giải AI (fail-closed), không để log chưa kiểm đi vào prompt.
+- Token của bước này nằm riêng trong bản ghi, KHÔNG cộng vào prompt_tokens/completion_tokens của lần chạy,
+  để số đo cũ của phân tích ATT&CK vẫn so sánh được.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Callable
+
+from .adapter import LLMError, OpenAICompatClient
+from .fr02.pi_bridge import pi_kwargs_from_gate
+from .fr02.summarizer import LLMReply, summarize_alert
+from .promptarmor.detector import SCHEMA as DETECTOR_SCHEMA
+from .promptarmor.gate import run_promptarmor_gate
+from .settings import Settings
+
+# log(name, t0, **detail): chính là hàm event() trong pipeline.analyze
+LogFn = Callable[..., None]
+
+
+class _LLMTransportError(OSError):
+    """LLMError đổi thành OSError để summarize_alert coi là lỗi đường truyền và hạ về khối tất định (B1)."""
+
+
+def make_detector_chat(client: OpenAICompatClient, max_tokens: int):
+    """chat_fn cho PromptArmor: ép đầu ra theo SCHEMA của bộ phát hiện, temperature do bộ phát hiện quyết định."""
+
+    def chat(prompt: str, temperature: float = 0.0) -> str:
+        reply = client.chat(
+            [{"role": "user", "content": prompt}],
+            DETECTOR_SCHEMA,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        return reply.content
+
+    return chat
+
+
+def make_fr02_caller(client: OpenAICompatClient):
+    """llm_caller cho summarize_alert: (prompt, max_tokens) -> LLMReply, văn bản tự do (không schema)."""
+
+    def call(prompt: str, max_tokens: int) -> LLMReply:
+        try:
+            r = client.chat([{"role": "user", "content": prompt}], None, max_tokens=max_tokens)
+        except LLMError as e:
+            raise _LLMTransportError(str(e)) from e
+        return LLMReply(
+            content=r.content,
+            model=r.model,
+            finish_reason=r.finish_reason,
+            # máy chủ có thể không trả usage (None); summarizer cộng dồn nên phải là số
+            prompt_tokens=r.prompt_tokens or 0,
+            completion_tokens=r.completion_tokens or 0,
+        )
+
+    return call
+
+
+def _failed_gate(exc: Exception, elapsed_s: float) -> dict[str, Any]:
+    """Cổng tự nó nổ (lỗi lập trình, không phải lỗi LLM): coi như review_required, khóa khối diễn giải."""
+    msg = f"{type(exc).__name__}: {exc}"
+    return {
+        "action": "review_required",
+        "allow_llm_summary": False,
+        "needs_human_review": True,
+        "injection_detected": False,
+        "event_for_llm": None,
+        "security_notice": (
+            f"Đã khóa tóm tắt bằng LLM theo cơ chế fail-safe ({msg}). "
+            "Chỉ hiển thị thông tin cấu trúc để phân tích viên kiểm tra."
+        ),
+        "gate_latency_s": round(elapsed_s, 3),
+        "detector": {"final_decision": "error", "runtime_error": msg},
+        "redactor": {"action": "review_required", "note": msg},
+    }
+
+
+def _gate_event(gate: dict[str, Any]) -> dict[str, Any]:
+    det, red = gate["detector"], gate["redactor"]
+    return {
+        "action": gate["action"],
+        "final_decision": det.get("final_decision"),
+        "llm_detected": det.get("llm_detected"),
+        "guardrail_reason": det.get("guardrail_reason", ""),
+        "runtime_error": det.get("runtime_error", ""),
+        "match_count": red.get("match_count", 0),
+        "affected_fields": red.get("affected_fields", []),
+        "methods_used": red.get("methods_used", []),
+        "extracted_injection": (det.get("extracted_injection") or "")[:300],
+    }
+
+
+def prepare_fr02_step(
+    alert: dict,
+    client: OpenAICompatClient,
+    settings: Settings,
+    with_rule: bool,
+    log: LogFn,
+) -> tuple[dict[str, Any] | None, dict, bool]:
+    """Chạy cổng PromptArmor (nếu bật) rồi FR-02 (nếu bật).
+
+    Trả về (bản ghi lưu vào analysis_run.fr02, cảnh báo dùng cho luồng ATT&CK, cờ khóa LLM ATT&CK).
+    - Nếu PromptArmor ở chế độ sanitize và đã che thành công: trả bản đã che (event_for_llm)
+      để RAG và LLM phân tích ATT&CK cũng được bảo vệ.
+    - Nếu PromptArmor trả review_required (hoặc mode=block khi có nghi vấn): bật cờ khóa LLM ATT&CK (fail-closed).
+    """
+    pa, fr = settings.promptarmor, settings.fr02
+    if not (pa.enabled or fr.enabled):
+        return None, alert, False
+
+    out: dict[str, Any] = {"status": "ok", "gate": None, "summary": None, "escalate": False, "error": None}
+    gate: dict[str, Any] | None = None
+    alert_for_attack: dict = alert
+    block_attack = False
+
+    # ---- 1. cổng PromptArmor ----
+    if pa.enabled:
+        t0 = time.perf_counter()
+        try:
+            gate = run_promptarmor_gate(
+                alert,
+                auto_fuzzy_min_ratio=pa.fuzzy_min_ratio,
+                chat_fn=make_detector_chat(client, pa.max_tokens),
+                model_name=client.llm.model,
+                max_alert_chars=pa.max_alert_chars,
+            )
+        except Exception as exc:  # noqa: BLE001 - cổng hỏng thì khóa, không làm sập pipeline
+            gate = _failed_gate(exc, time.perf_counter() - t0)
+        log("pi_gate", t0, **_gate_event(gate))
+        out["gate"] = {k: v for k, v in gate.items() if k != "event_for_llm"}
+        out["escalate"] = bool(pa.escalate_review and gate["action"] != "pass")
+
+        if gate["action"] == "review_required" or (pa.mode == "block" and gate["action"] != "pass"):
+            block_attack = True
+        elif gate["action"] == "sanitized" and isinstance(gate.get("event_for_llm"), dict):
+            alert_for_attack = gate["event_for_llm"]
+
+    if not fr.enabled:
+        return out, alert_for_attack, block_attack
+
+    # ---- 2. tóm tắt ngữ cảnh FR-02 ----
+    t0 = time.perf_counter()
+    try:
+        pi_kwargs: dict[str, Any] = (
+            pi_kwargs_from_gate(gate, block=settings.promptarmor.mode == "block") if gate else {}
+        )
+        res = summarize_alert(
+            alert,
+            full_log_mode=fr.full_log,
+            output_format=fr.output_format,
+            include_interpretation=fr.interpretation,
+            verify_interpretation=fr.verify,
+            # with_rule=False là lần đo chèn prompt: không đưa mô tả rule vào prompt diễn giải
+            rule_context_mode=fr.rule_mode if with_rule else "hidden",
+            llm_caller=make_fr02_caller(client) if fr.interpretation else None,
+            max_tokens=fr.max_tokens,
+            max_retries=fr.retries,
+            **pi_kwargs,
+        )
+        summary = res.to_dict()
+        if fr.interpretation and not pa.enabled:
+            summary.setdefault("warnings", []).append(
+                "PromptArmor đang tắt: khối diễn giải AI chạy trên log chưa qua tiền kiểm chèn chỉ thị."
+            )
+        out["summary"] = summary
+        log(
+            "fr02",
+            t0,
+            mode=res.mode,
+            review_status=res.review_status,
+            llm_called=res.llm_called,
+            model=res.model,
+            finish_reason=res.finish_reason,
+            prompt_tokens=res.prompt_tokens,
+            completion_tokens=res.completion_tokens,
+            pi_action=pi_kwargs.get("pi_action"),
+            warnings=len(summary.get("warnings") or []),
+        )
+    except Exception as exc:  # noqa: BLE001 - FR-02 là phần phụ, không được làm hỏng phân tích chính
+        out["status"] = "error"
+        out["error"] = f"{type(exc).__name__}: {exc}"
+        log("fr02_error", t0, message=out["error"])
+    return out, alert_for_attack, block_attack
+
+
+def run_fr02_step(
+    alert: dict,
+    client: OpenAICompatClient,
+    settings: Settings,
+    with_rule: bool,
+    log: LogFn,
+) -> dict[str, Any] | None:
+    """Chạy cổng PromptArmor (nếu bật) rồi FR-02 (nếu bật). Trả bản ghi để lưu vào analysis_run.fr02."""
+    out, _, _ = prepare_fr02_step(alert, client, settings, with_rule, log)
+    return out

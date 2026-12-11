@@ -15,6 +15,7 @@ import httpx
 from . import prompts, rag, rules, srs
 from .adapter import LLMError, OpenAICompatClient
 from .attack import Technique, load_attack
+from .fr02_step import prepare_fr02_step
 from .settings import Settings, load_settings
 
 SUMMARY_MAX_TOKENS = 120  # câu tóm tắt cho RAG chỉ 1–2 câu
@@ -102,6 +103,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         "latency_s": None,
         "attempts": 0,
         "events": [],
+        "fr02": None,  # cổng PromptArmor + tóm tắt FR-02 (None nếu hai tính năng đều tắt)
     }
     config = {
         "llm_model_requested": s.llm.model,
@@ -121,19 +123,73 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
             }
         )
 
+    # 0. PromptArmor + FR-02. Chạy trước để:
+    #    - làm cổng bảo vệ (sanitize/block) cho cả FR-02 lẫn RAG + LLM phân tích ATT&CK;
+    #    - không bao giờ ném lỗi ra ngoài: cổng lỗi thì khóa AI theo cơ chế fail-closed (xem fr02_step).
+    run["fr02"], alert_for_attack, block_attack = prepare_fr02_step(
+        alert, svc.client, s, with_rule, event
+    )
+    pi_escalate = bool(run["fr02"] and run["fr02"]["escalate"])
+
     try:
-        # 1. gói bằng chứng mức 0
+        # 1. gói bằng chứng mức 0 (luôn giữ nguyên bản gốc trong run["pack"] cho analyst & hậu kiểm R5/R10/R11)
         t0 = time.perf_counter()
         lines = srs.alert_lines(alert, with_rule=with_rule)
         pack = rules.pack_from_lines(lines)
         run["pack"] = pack
         event("pack", t0, level=0, lines=len(pack))
 
+        if block_attack:
+            gate = (run["fr02"] or {}).get("gate") or {}
+            action = gate.get("action", "review_required")
+            notice = (
+                gate.get("security_notice")
+                or "Đã khóa phân tích AI theo cơ chế fail-safe của PromptArmor."
+            )
+            first_eid = next(iter(pack), "E1")
+            event("attack_blocked_pi", t0, action=action, reason=notice)
+            run.update(
+                status="ok",
+                needs_review=True,
+                result={
+                    "verdict": "suspicious",
+                    "summary": notice,
+                    "techniques": [],
+                    "confidence": 0.0,
+                    "insufficient_evidence": True,
+                },
+                violations=[
+                    {
+                        "rule": "R10",
+                        "detail": f"PromptArmor khóa phân tích AI ({action})",
+                        "action": "can_nguoi_xem",
+                    }
+                ],
+                teacher={
+                    "tom_tat": notice[:600],
+                    "du_can_cu": False,
+                    "ma_attack": [],
+                    "bang_chung": [first_eid],
+                },
+            )
+            run["config"] = config
+            run["latency_s"] = round(time.perf_counter() - t_start, 2)
+            return run
+
+        llm_lines = lines
+        llm_pack = pack
+        if alert_for_attack is not alert:
+            cand_lines = srs.alert_lines(alert_for_attack, with_rule=with_rule)
+            cand_pack = rules.pack_from_lines(cand_lines)
+            if list(cand_pack) == list(pack):
+                llm_lines = cand_lines
+                llm_pack = cand_pack
+
         # 2. ứng viên
         t0 = time.perf_counter()
         if s.analysis.rag:
             if s.analysis.query_mode == "summary":
-                msgs, sha = prompts.summary_messages(pack, s.analysis.summary_prompt)
+                msgs, sha = prompts.summary_messages(llm_pack, s.analysis.summary_prompt)
                 reply = svc.client.chat(msgs, max_tokens=SUMMARY_MAX_TOKENS)
                 query = rag.alert_query(
                     [reply.content]
@@ -148,7 +204,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
                 )
                 t0 = time.perf_counter()
             else:
-                query = rag.alert_query(lines)
+                query = rag.alert_query(llm_lines)
             platform = rag.platform_of(run["host"], s, alert["id"])
             vec, served_embed = svc.client.embed([rag.as_query(query, s.embed)])
             found = rag.search(svc.conn, vec[0], s.analysis.k, platform)
@@ -182,7 +238,7 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         for attempt in range(1, s.llm.json_retries + 2):
             t0 = time.perf_counter()
             msgs, sha = prompts.analysis_messages(
-                pack, codes, svc.attack, s.analysis.prompt
+                llm_pack, codes, svc.attack, s.analysis.prompt
             )
             reply = svc.client.chat(msgs, schema, max_tokens=max_tokens)
             run["raw"], run["attempts"] = reply.content, attempt
@@ -229,6 +285,8 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
             violations=report["violations"],
             teacher=rules.to_teacher(report),
         )
+        if pi_escalate:  # cổng PromptArmor thấy chèn chỉ thị hoặc không kiểm được: luôn cho người xem
+            run["needs_review"] = True
         event(
             "validate",
             t0,

@@ -54,6 +54,34 @@ class AnalysisConf(Strict):
     query_mode: Literal["pack", "summary"] = "pack"
 
 
+class PromptArmorConf(Strict):
+    """Cổng tiền kiểm chèn chỉ thị (indirect prompt injection) đặt trước bước FR-02."""
+
+    enabled: bool = False
+    mode: Literal["sanitize", "block"] = (
+        "sanitize"  # sanitize: che đoạn bị chèn rồi vẫn diễn giải; block: ca nghi vấn thì khóa khối diễn giải AI
+    )
+    fuzzy_min_ratio: float = Field(0.83, ge=0, le=1)  # ngưỡng tự che khi khớp mờ
+    max_alert_chars: int = Field(
+        6000, gt=0
+    )  # cảnh báo dài hơn: không gọi LLM, chuyển người duyệt (tránh máy chủ cắt prompt âm thầm)
+    max_tokens: int = Field(512, gt=0)  # trần token cho câu trả lời JSON của bộ phát hiện
+    escalate_review: bool = True  # ca sanitized/review_required thì đặt needs_review=True cho lần chạy
+
+
+class FR02Conf(Strict):
+    """FR-02: tóm tắt ngữ cảnh 3 khối (Thẻ cảnh báo, Sự kiện, Diễn giải AI)."""
+
+    enabled: bool = False
+    interpretation: bool = True  # False: chỉ 2 khối tất định, không gọi LLM
+    verify: bool = True  # kiểm chứng trích dẫn [E#] và chặn câu bịa trong khối diễn giải
+    rule_mode: Literal["hidden", "correct"] = "hidden"  # có đưa mô tả rule vào prompt diễn giải không
+    full_log: Literal["auto", "always", "never"] = "auto"
+    output_format: str = "blocks"
+    max_tokens: int | None = Field(None, gt=0)
+    retries: int = Field(1, ge=0, le=3)
+
+
 class DBConf(Strict):
     dsn_env: str = "M3_PG_DSN"  # chỉ ghi TÊN biến; mật khẩu nằm trong .env
 
@@ -82,6 +110,8 @@ class Settings(Strict):
         str, str
     ] = {}  # ghi đè nền tảng cho từng cảnh báo (quyết định của thầy)
     db: DBConf = DBConf()
+    promptarmor: PromptArmorConf = PromptArmorConf()
+    fr02: FR02Conf = FR02Conf()
 
 
 def _ollama_base(host: str) -> str:

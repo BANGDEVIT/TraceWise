@@ -3,7 +3,7 @@
 
 llm: # máy chủ tương thích OpenAI (FR-LLM-01)
   base_url: http://localhost:11434/v1 # biến môi trường OLLAMA_HOST (nếu có) sẽ ghi đè
-  model: qwen3.5:4b
+  model: qwen3.5:4b-q8_0
   api_key_env: M3_LLM_API_KEY # tên biến chứa khóa API (Ollama không cần)
   temperature: 0.0
   seed: 42
@@ -31,6 +31,23 @@ analysis:
   platform_filter: true
   query_mode: pack # pack | summary
   # query_mode: summary
+
+promptarmor:
+  enabled: true
+  mode: sanitize # sanitize: che đoạn bị chèn trước khi qua LLM | block: ca nghi vấn thì khóa AI
+  fuzzy_min_ratio: 0.83
+  max_alert_chars: 6000 # dài hơn: không gọi LLM, chuyển người duyệt
+  max_tokens: 512
+  escalate_review: true # sanitized / review_required thì needs_review = true
+
+fr02:
+  enabled: true
+  interpretation: true # false: chỉ Thẻ cảnh báo + Sự kiện, không gọi LLM
+  verify: true
+  rule_mode: hidden # hidden | correct
+  full_log: auto
+  output_format: blocks
+  retries: 1
 
 host_platform: # nền tảng ATT&CK của từng máy lab (sau này lấy từ agent.os của Wazuh)
   lab-win02: Windows
