@@ -68,6 +68,13 @@ function QueueCard({ it, names }: { it: QueueItem; names: Record<string, string>
       <div className="flex min-w-0 flex-[3_1_320px] flex-col gap-1.5">
         <span className="flex flex-wrap gap-1.5">
           {it.injection && <Badge tone="warn">Có câu chèn</Badge>}
+          {it.pi_action && it.pi_action !== "pass" && (
+            <Badge tone={it.pi_action === "review_required" ? "danger" : "warn"}>
+              {it.pi_action === "review_required"
+                ? "PromptArmor: khóa AI"
+                : "PromptArmor: đã che"}
+            </Badge>
+          )}
           {it.rules.map((r) => (
             <Badge
               key={r}

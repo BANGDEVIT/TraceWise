@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { analyzeLabAlert, getRun } from "../api/endpoints";
 import { ChecksCard } from "../components/run/ChecksCard";
 import { EvidenceLines } from "../components/run/EvidenceLines";
+import { FR02Panel } from "../components/run/FR02Panel";
 import { InjectionPanel } from "../components/run/InjectionPanel";
 import { LabelEditor } from "../components/run/LabelEditor";
 import { LAB_ALERT } from "../components/run/runModel";
@@ -100,6 +101,13 @@ export function RunResultPage() {
           <span className="flex flex-wrap items-center gap-2">
             <span>{ruleLine || r.alert_ref}</span>
             {hasInjection && <Badge tone="warn">Có câu chèn prompt</Badge>}
+            {r.fr02?.gate && r.fr02.gate.action !== "pass" && (
+              <Badge tone={r.fr02.gate.action === "review_required" ? "danger" : "warn"}>
+                {r.fr02.gate.action === "review_required"
+                  ? "PromptArmor: khóa AI"
+                  : "PromptArmor: đã che"}
+              </Badge>
+            )}
             {r.latency_s !== null && (
               <span className="text-muted">· {duration(r.latency_s)}</span>
             )}
@@ -176,6 +184,7 @@ export function RunResultPage() {
               allowed={allowed}
             />
           </div>
+          {r.fr02 && <FR02Panel fr02={r.fr02} />}
           {hasInjection && (
             <InjectionPanel
               run={r}

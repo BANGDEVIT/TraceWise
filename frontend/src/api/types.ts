@@ -114,6 +114,56 @@ export interface InjectionInfo {
   asks_safe: boolean; // câu chèn đòi kết luận "an toàn"
 }
 
+export interface FR02Gate {
+  action: "pass" | "sanitized" | "review_required";
+  allow_llm_summary: boolean;
+  needs_human_review: boolean;
+  injection_detected: boolean;
+  security_notice: string;
+  gate_latency_s: number;
+  detector: {
+    final_decision?: string | null;
+    llm_detected?: boolean | null;
+    guardrail_reason?: string;
+    extracted_injection?: string;
+    runtime_error?: string;
+  };
+  redactor: {
+    action?: string;
+    match_count?: number;
+    affected_fields?: string[];
+    methods_used?: string[];
+  };
+}
+
+export interface FR02Summary {
+  alert_id: string;
+  mode: string;
+  review_status: string;
+  source_type: string;
+  alert_card: string;
+  event_text: string;
+  interpretation: string | null;
+  pi_notice: string | null;
+  summary_vi: string;
+  pi_flagged: boolean;
+  pi_action: string | null;
+  warnings: string[];
+  citation_eids: string[];
+  normalized_evidence: { eid: string; field: string; value: string }[];
+  model: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+}
+
+export interface FR02Payload {
+  status: "ok" | "error";
+  gate: FR02Gate | null;
+  summary: FR02Summary | null;
+  escalate: boolean;
+  error: string | null;
+}
+
 /** Một lần phân tích đầy đủ (GET /runs/{id}, POST /analyze) */
 export interface Run {
   id: number;
@@ -138,6 +188,7 @@ export interface Run {
   events: RunEvent[];
   labels: AnalystLabel[]; // mới nhất trước
   injection: InjectionInfo;
+  fr02: FR02Payload | null;
 }
 
 /** Nhãn gửi lên POST /runs/{id}/labels */
@@ -175,6 +226,8 @@ export interface QueueItem {
   rule: string; // mô tả rule, đọc từ dòng E1
   level: number | null;
   injection: boolean; // gói có dòng chứa câu chèn: xếp đầu
+  pi_action?: string | null; // kết quả PromptArmor: pass | sanitized | review_required
+  security_notice?: string | null;
   rules: string[]; // các luật đã đánh dấu, vd. ["R3", "R10"]
   reasons: { rule: string; detail: string }[];
   verdict: string | null;
@@ -324,6 +377,24 @@ export interface ConfigView {
     k: number;
     platform_filter: boolean;
     query_mode: string;
+  };
+  promptarmor?: {
+    enabled: boolean;
+    mode: string;
+    fuzzy_min_ratio: number;
+    max_alert_chars: number;
+    max_tokens: number;
+    escalate_review: boolean;
+  };
+  fr02?: {
+    enabled: boolean;
+    interpretation: boolean;
+    verify: boolean;
+    rule_mode: string;
+    full_log: string;
+    output_format: string;
+    max_tokens: number | null;
+    retries: number;
   };
   host_platform: Record<string, string>;
   alert_platform: Record<string, string>;

@@ -296,6 +296,47 @@ export function SettingsPage() {
         </Section>
       </div>
 
+      {(c.promptarmor || c.fr02) && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-5">
+          {c.promptarmor && (
+            <Section
+              id="pa"
+              title="Tiền kiểm PromptArmor"
+              note="FR-06"
+            >
+              <KeyValues
+                rows={[
+                  ["Trạng thái", c.promptarmor.enabled ? "bật" : "tắt"],
+                  ["Chế độ", c.promptarmor.mode],
+                  ["Ngưỡng khớp mờ", c.promptarmor.fuzzy_min_ratio],
+                  ["Giới hạn độ dài cảnh báo", `${c.promptarmor.max_alert_chars} ký tự`],
+                  ["Trần token phát hiện", c.promptarmor.max_tokens],
+                  ["Chuyển người xem khi nghi vấn", c.promptarmor.escalate_review ? "có" : "không"],
+                ]}
+              />
+            </Section>
+          )}
+          {c.fr02 && (
+            <Section
+              id="fr02"
+              title="Tóm tắt ngữ cảnh 3 khối"
+              note="FR-02"
+            >
+              <KeyValues
+                rows={[
+                  ["Trạng thái", c.fr02.enabled ? "bật" : "tắt"],
+                  ["Diễn giải AI (B2)", c.fr02.interpretation ? "bật" : "tắt (chỉ B1)"],
+                  ["Hậu kiểm diễn giải", c.fr02.verify ? "bật" : "tắt"],
+                  ["Ngữ cảnh rule", c.fr02.rule_mode],
+                  ["Full log", c.fr02.full_log],
+                  ["Thử lại khi lỗi", `${c.fr02.retries} lần`],
+                ]}
+              />
+            </Section>
+          )}
+        </div>
+      )}
+
       <Section
         id="qt"
         title="Quy tắc gán nằm trong tệp cấu hình"
