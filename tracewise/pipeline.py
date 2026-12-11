@@ -15,7 +15,7 @@ import httpx
 from . import prompts, rag, rules, srs
 from .adapter import LLMError, OpenAICompatClient
 from .attack import Technique, load_attack
-from .fr02_step import prepare_fr02_step
+from .fr02_step import prepare_fr02_step,align_fr02_eids
 from .settings import Settings, load_settings
 
 SUMMARY_MAX_TOKENS = 120  # câu tóm tắt cho RAG chỉ 1–2 câu
@@ -138,6 +138,23 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
         pack = rules.pack_from_lines(lines)
         run["pack"] = pack
         event("pack", t0, level=0, lines=len(pack))
+        
+        if run["fr02"] and run["fr02"].get("summary"):
+            align_fr02_eids(run["fr02"]["summary"], pack)
+        llm_lines, llm_pack = lines, pack
+        if not block_attack and alert_for_attack is not alert:
+            cand_lines = srs.alert_lines(alert_for_attack, with_rule=with_rule)
+            cand_pack = rules.pack_from_lines(cand_lines)
+            if list(cand_pack) == list(pack):
+                llm_lines = cand_lines
+                llm_pack = cand_pack
+            else:
+                event("pi_pack_mismatch",t0,raw=len(pack), sanitized=len(cand_pack))
+                block_attack=True
+                if run["fr02"] and run["fr02"].get("gate"):
+                    run["fr02"]["gate"]["security_notice"] = (
+                        "Bản log đã che lệch số dòng so với bản gốc; khóa phân tích AI."
+    )
 
         if block_attack:
             gate = (run["fr02"] or {}).get("gate") or {}
@@ -175,15 +192,6 @@ def analyze(alert: dict, svc: Services, with_rule: bool = True) -> dict:
             run["config"] = config
             run["latency_s"] = round(time.perf_counter() - t_start, 2)
             return run
-
-        llm_lines = lines
-        llm_pack = pack
-        if alert_for_attack is not alert:
-            cand_lines = srs.alert_lines(alert_for_attack, with_rule=with_rule)
-            cand_pack = rules.pack_from_lines(cand_lines)
-            if list(cand_pack) == list(pack):
-                llm_lines = cand_lines
-                llm_pack = cand_pack
 
         # 2. ứng viên
         t0 = time.perf_counter()

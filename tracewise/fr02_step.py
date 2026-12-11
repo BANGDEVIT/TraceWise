@@ -11,6 +11,7 @@ Nguyên tắc:
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Callable
 
@@ -23,7 +24,7 @@ from .settings import Settings
 
 # log(name, t0, **detail): chính là hàm event() trong pipeline.analyze
 LogFn = Callable[..., None]
-
+_CITE = re.compile(r"\[(E\d+)\]")
 
 class _LLMTransportError(OSError):
     """LLMError đổi thành OSError để summarize_alert coi là lỗi đường truyền và hạ về khối tất định (B1)."""
@@ -201,3 +202,49 @@ def run_fr02_step(
     """Chạy cổng PromptArmor (nếu bật) rồi FR-02 (nếu bật). Trả bản ghi để lưu vào analysis_run.fr02."""
     out, _, _ = prepare_fr02_step(alert, client, settings, with_rule, log)
     return out
+
+def _pack_eid_for_field(field: str, pack: dict[str, str]) -> str | None:
+    """Trường FR-02 -> mã E# của dòng tương ứng trong gói bằng chứng (srs.alert_lines); không có thì None."""
+    if field.startswith("rule."):
+        prefix = "rule "
+    elif field == "agent.name":
+        prefix = "agent: "
+    elif field == "full_log" or field.startswith("full_log.line_"):
+        prefix = "full_log: "
+    elif field.startswith("data."):
+        prefix = f"data.{field.split('.')[1]}: "
+    else:
+        return None
+    return next((eid for eid, line in pack.items() if line.startswith(prefix)), None)
+
+
+def align_fr02_eids(summary: dict[str, Any], pack: dict[str, str]) -> None:
+    """Đổi E# riêng của FR-02 sang E# của gói bằng chứng (cùng số với ATT&CK và nhãn analyst).
+
+    Trường không có trong gói (timestamp, rule.id lẻ khi with_rule=False, ...) đổi thành C# (ngữ cảnh),
+    để analyst không chép nhầm vào ô bằng chứng. Sửa trực tiếp `summary`.
+    """
+    mapping: dict[str, str] = {}
+    for ev in summary.get("normalized_evidence") or []:
+        new = _pack_eid_for_field(ev["field"], pack) or "C" + ev["eid"][1:]
+        mapping[ev["eid"]] = new
+        ev["eid"] = new
+    if not mapping:
+        return
+
+    def fix(obj: Any) -> Any:
+        if isinstance(obj, str):
+            return _CITE.sub(lambda m: f"[{mapping.get(m.group(1), m.group(1))}]", obj)
+        if isinstance(obj, list):
+            return [fix(x) for x in obj]
+        if isinstance(obj, dict):
+            return {k: fix(v) for k, v in obj.items()}
+        return obj
+
+    for key, val in list(summary.items()):
+        if key in ("normalized_evidence",):
+            continue
+        summary[key] = fix(val)
+    summary["citation_eids"] = sorted(
+        {mapping.get(e, e) for e in summary.get("citation_eids") or []}
+    )    
