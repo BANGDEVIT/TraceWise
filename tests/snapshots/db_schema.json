@@ -217,6 +217,14 @@
    "1"
   ],
   [
+   "analysis_run",
+   "context_summary",
+   "jsonb",
+   "jsonb",
+   "YES",
+   ""
+  ],
+  [
    "analyst_label",
    "id",
    "bigint",

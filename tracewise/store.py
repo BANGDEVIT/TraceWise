@@ -78,6 +78,8 @@ def create_tables(conn) -> None:
     # NULL nghĩa là giữ nguyên bản của mô hình cho trường đó.
     conn.execute("ALTER TABLE analyst_label ADD COLUMN IF NOT EXISTS tom_tat text")
     conn.execute("ALTER TABLE analyst_label ADD COLUMN IF NOT EXISTS bang_chung text[]")
+    # PromptArmor + tóm tắt ngữ cảnh 3 khối (NULL = lần chạy không bật tính năng)
+    conn.execute("ALTER TABLE analysis_run ADD COLUMN IF NOT EXISTS context_summary jsonb")
 
 
 RUN_COLUMNS = [
@@ -98,8 +100,10 @@ RUN_COLUMNS = [
     "completion_tokens",
     "latency_s",
     "attempts",
+    "context_summary",
 ]
-JSON_COLUMNS = {"result", "teacher", "violations", "pack", "config"}
+JSON_COLUMNS = {"result", "teacher", "violations", "pack", "config", "context_summary"}
+OPTIONAL_COLUMNS = {"context_summary"}  # bản ghi cũ (JSONL trước khi có tóm tắt ngữ cảnh) không có khóa này -> ghi NULL
 
 
 def _model_of(config: dict) -> str | None:
@@ -109,8 +113,9 @@ def _model_of(config: dict) -> str | None:
 
 def save_run(conn, run: dict) -> int:
     """Ghi một lần chạy + các bước của nó trong CÙNG một giao dịch: hoặc đủ cả hai, hoặc không gì cả."""
+    row = {c: run.get(c) if c in OPTIONAL_COLUMNS else run[c] for c in RUN_COLUMNS}
     values = [
-        Jsonb(run[c]) if c in JSON_COLUMNS and run[c] is not None else run[c]
+        Jsonb(row[c]) if c in JSON_COLUMNS and row[c] is not None else row[c]
         for c in RUN_COLUMNS
     ]
     values[RUN_COLUMNS.index("attempts")] = max(run.get("attempts") or 0, 1)
@@ -300,7 +305,7 @@ def review_queue(conn) -> list[dict]:
     with conn.cursor(row_factory=dict_row) as cur:
         return cur.execute(f"""
             SELECT r.id AS run_id, r.created_at, r.alert_ref, r.host, r.status, r.raw, r.pack,
-                   r.violations, r.teacher, r.result ->> 'verdict' AS verdict,
+                   r.violations, r.teacher, r.context_summary, r.result ->> 'verdict' AS verdict,
                    (r.result ->> 'confidence')::float AS confidence,
                    lab.id AS label_id, lab.created_at AS label_at, lab.nguoi_luu,
                    lab.du_can_cu AS label_du_can_cu, lab.ma_attack AS label_ma_attack

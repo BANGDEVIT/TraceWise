@@ -7,12 +7,12 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.fakes import FakeLLM, first_candidate_answer
+from tests.fakes import FakeLLM, core_settings, first_candidate_answer
 from tracewise import pipeline, srs
 from tracewise.api import create_app
 from tracewise.settings import load_settings
 
-S = load_settings()
+S = core_settings(load_settings())
 LAB = {a["id"]: a for a in srs.load_alerts()}
 
 

@@ -7,12 +7,12 @@ import pytest
 # import httpx
 # import pytest
 
-from tests.fakes import FakeLLM
+from tests.fakes import FakeLLM, core_settings
 from tracewise import pipeline, prompts, srs, store
 from tracewise.adapter import LLMError, OpenAICompatClient
 from tracewise.settings import load_settings
 
-S = load_settings()
+S = core_settings(load_settings())
 ALERTS = {a["id"]: a for a in srs.load_alerts()}
 SCHEMA = {"type": "object"}
 

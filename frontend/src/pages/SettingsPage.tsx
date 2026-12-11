@@ -296,6 +296,47 @@ export function SettingsPage() {
         </Section>
       </div>
 
+      {(c.promptarmor || c.context_summary) && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-5">
+          {c.promptarmor && (
+            <Section
+              id="pa"
+              title="Tiền kiểm PromptArmor"
+              note="FR-06"
+            >
+              <KeyValues
+                rows={[
+                  ["Trạng thái", c.promptarmor.enabled ? "bật" : "tắt"],
+                  ["Chế độ", c.promptarmor.mode],
+                  ["Ngưỡng khớp mờ", c.promptarmor.fuzzy_min_ratio],
+                  ["Giới hạn độ dài cảnh báo", `${c.promptarmor.max_alert_chars} ký tự`],
+                  ["Trần token phát hiện", c.promptarmor.max_tokens],
+                  ["Chuyển người xem khi nghi vấn", c.promptarmor.escalate_review ? "có" : "không"],
+                ]}
+              />
+            </Section>
+          )}
+          {c.context_summary && (
+            <Section
+              id="context_summary"
+              title="Tóm tắt ngữ cảnh 3 khối"
+              note="FR-02"
+            >
+              <KeyValues
+                rows={[
+                  ["Trạng thái", c.context_summary.enabled ? "bật" : "tắt"],
+                  ["Diễn giải AI (B2)", c.context_summary.interpretation ? "bật" : "tắt (chỉ B1)"],
+                  ["Hậu kiểm diễn giải", c.context_summary.verify ? "bật" : "tắt"],
+                  ["Ngữ cảnh rule", c.context_summary.rule_mode],
+                  ["Full log", c.context_summary.full_log],
+                  ["Thử lại khi lỗi", `${c.context_summary.retries} lần`],
+                ]}
+              />
+            </Section>
+          )}
+        </div>
+      )}
+
       <Section
         id="qt"
         title="Quy tắc gán nằm trong tệp cấu hình"

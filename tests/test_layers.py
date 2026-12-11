@@ -10,24 +10,28 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1] / "tracewise"
 
 LAYERS = {
-    # 0: cấu hình, nhận diện câu chèn, lưu trữ (chỉ dùng thư viện ngoài)
+    # 0: cấu hình, nhận diện câu chèn, lưu trữ, cổng tiền kiểm PromptArmor
     "settings": 0,
     "injection": 0,
     "store": 0,
-    # 1: dữ liệu của thầy, bảng ATT&CK
+    "promptarmor": 0,
+    # 1: dữ liệu của thầy, bảng ATT&CK, tóm tắt ngữ cảnh
     "srs": 1,
     "attack": 1,
+    "context_summary": 1,
     # 2: gọi mô hình, dựng prompt, tìm ứng viên, hậu kiểm, chấm điểm
     "adapter": 2,
     "prompts": 2,
     "rag": 2,
     "rules": 2,
     "evaluate": 2,
-    # 3: ghép các bước
-    "pipeline": 3,
-    "report": 3,
-    # 4: mở ra ngoài qua HTTP
-    "api": 4,
+    # 3: bước tiền phân tích (PromptArmor + tóm tắt ngữ cảnh, gọi adapter)
+    "pre_analysis": 3,
+    # 4: ghép các bước
+    "pipeline": 4,
+    "report": 4,
+    # 5: mở ra ngoài qua HTTP
+    "api": 5,
 }
 
 

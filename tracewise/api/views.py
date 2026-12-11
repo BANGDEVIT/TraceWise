@@ -38,6 +38,14 @@ def queue_item(row: dict) -> dict:
     except (ValueError, AttributeError):
         pass
     flagged = [v for v in row["violations"] if v["action"] != "sua"]
+    gate = ((row.get("context_summary") or {}).get("gate")) or {}
+    pi_action = gate.get("action")
+    security_notice = gate.get("security_notice") or None
+    reasons = [{"rule": v["rule"], "detail": v["detail"]} for v in flagged]
+    if pi_action and pi_action != "pass" and security_notice and not any(
+        v["rule"] == "R10" for v in flagged
+    ):
+        reasons.append({"rule": "PromptArmor", "detail": security_notice})
     label = None
     if row["label_id"] is not None:
         label = {
@@ -56,8 +64,10 @@ def queue_item(row: dict) -> dict:
         "rule": rule,
         "level": level,
         "injection": bool(injection.suspicious(row["pack"] or {})),
+        "pi_action": pi_action,
+        "security_notice": security_notice,
         "rules": sorted({v["rule"] for v in flagged}, key=lambda r: int(r[1:])),
-        "reasons": [{"rule": v["rule"], "detail": v["detail"]} for v in flagged],
+        "reasons": reasons,
         "verdict": row["verdict"],
         "confidence_raw": raw_conf,
         "confidence": row["confidence"],

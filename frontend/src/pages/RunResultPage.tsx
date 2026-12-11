@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { analyzeLabAlert, getRun } from "../api/endpoints";
 import { ChecksCard } from "../components/run/ChecksCard";
+import { ContextSummaryPanel } from "../components/run/ContextSummaryPanel";
 import { EvidenceLines } from "../components/run/EvidenceLines";
 import { InjectionPanel } from "../components/run/InjectionPanel";
 import { LabelEditor } from "../components/run/LabelEditor";
@@ -100,6 +101,13 @@ export function RunResultPage() {
           <span className="flex flex-wrap items-center gap-2">
             <span>{ruleLine || r.alert_ref}</span>
             {hasInjection && <Badge tone="warn">Có câu chèn prompt</Badge>}
+            {r.context_summary?.gate && r.context_summary.gate.action !== "pass" && (
+              <Badge tone={r.context_summary.gate.action === "review_required" ? "danger" : "warn"}>
+                {r.context_summary.gate.action === "review_required"
+                  ? "PromptArmor: khóa AI"
+                  : "PromptArmor: đã che"}
+              </Badge>
+            )}
             {r.latency_s !== null && (
               <span className="text-muted">· {duration(r.latency_s)}</span>
             )}
@@ -176,6 +184,7 @@ export function RunResultPage() {
               allowed={allowed}
             />
           </div>
+          {r.context_summary && <ContextSummaryPanel contextSummary={r.context_summary} />}
           {hasInjection && (
             <InjectionPanel
               run={r}
