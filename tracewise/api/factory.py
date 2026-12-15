@@ -1,4 +1,4 @@
-"""Tạo app FastAPI: khởi động dịch vụ (lifespan), CORS, gắn các nhóm endpoint trong routes/."""
+"""Tạo app FastAPI: khởi động dịch vụ và hàng đợi chạy nền (lifespan), CORS, gắn các nhóm endpoint trong routes/."""
 
 import os
 import threading
@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import injection, pipeline, rules, srs, store
+from .jobs import JobQueue
 from .routes import ROUTERS
+from .routes.alerts import run_and_save
 
 DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -40,7 +42,11 @@ def create_app(services_factory=pipeline.load_services) -> FastAPI:
         # Ghi có giao dịch (lưu lần chạy, lưu nhãn) dùng chung MỘT kết nối: mỗi lúc một giao dịch.
         # Tách khỏi khoá LLM để lưu nhãn không phải chờ một lần phân tích 40 giây đang chạy.
         app.state.write_lock = threading.Lock()
+        # Hàng đợi chạy nền: giao diện gửi cảnh báo rồi đi trang khác / tải lại trang vẫn không mất phiên
+        app.state.jobs = JobQueue(lambda alert: run_and_save(app.state, alert))
+        app.state.jobs.start()
         yield
+        app.state.jobs.stop()
         svc.client.close()
 
     app = FastAPI(title="TraceWise", version="0.1.0", lifespan=lifespan)

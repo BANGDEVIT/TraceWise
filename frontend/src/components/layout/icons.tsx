@@ -57,6 +57,11 @@ export const ChartIcon = () => (
     <path d="M19 20v-7" />
   </Icon>
 );
+export const ActivityIcon = () => (
+  <Icon>
+    <path d="M3 12h4l3-8 4 16 3-8h4" />
+  </Icon>
+);
 export const GearIcon = () => (
   <Icon>
     <circle

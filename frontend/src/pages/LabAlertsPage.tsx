@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { ApiError } from "../api/client";
-import { analyzeLabAlert, listAlerts } from "../api/endpoints";
+import { listAlerts } from "../api/endpoints";
+import { activeItemFor, createJob, pendingCount, type Job } from "../api/jobs";
 import type { AlertSummary } from "../api/types";
-import { AnalyzeProgress } from "../components/ui/AnalyzeProgress";
 import { Badge, CodeChip, type Tone } from "../components/ui/Badge";
 import { ErrorBox } from "../components/ui/ErrorBox";
+import { JobProgress } from "../components/ui/JobProgress";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Spinner } from "../components/ui/Spinner";
 import { btnSecondary, inputBase } from "../components/ui/styles";
+import { useJobs } from "../hooks/useJobs";
 import { useTechniques } from "../hooks/useTechniques";
 import { shortDateTime } from "../lib/format";
 
@@ -72,23 +73,21 @@ export function LabAlertsPage() {
   const { names } = useTechniques();
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
+  const jobs = useJobs();
 
   const alerts = useQuery({
     queryKey: ["alerts"],
     queryFn: ({ signal }) => listAlerts(signal),
   });
 
-  // Backend chỉ chạy một lần gọi Qwen mỗi lúc, nên giao diện cũng chỉ cho phân tích một cảnh báo mỗi lúc.
+  // Bấm "Phân tích" chỉ đưa cảnh báo vào hàng đợi ở backend rồi trả về ngay.
+  // Backend chạy lần lượt; rời trang hay tải lại trang vẫn chạy tiếp (xem trang Đang phân tích).
   const analyze = useMutation({
-    mutationFn: (alertId: string) => {
-      abortRef.current = new AbortController();
-      return analyzeLabAlert(alertId, abortRef.current.signal);
+    mutationFn: (alertId: string) => createJob({ alert_ids: [alertId] }),
+    onSuccess: (created) => {
+      queryClient.setQueryData<Job[]>(["jobs"], (old) => [created, ...(old ?? [])]);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
     },
-    onSuccess: (run) => {
-      queryClient.setQueryData(["run", run.id], run);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["alerts"] }),
   });
 
   const rows = useMemo(() => {
@@ -117,13 +116,14 @@ export function LabAlertsPage() {
   const reviewRules = all.filter(MATCH.nr).flatMap((a) => a.last_run?.rules ?? []);
   const missingCite = reviewRules.filter((r) => r === "R3").length;
   const injected = reviewRules.filter((r) => r === "R10").length;
-  const runningId = analyze.isPending ? analyze.variables : null;
-  const finished = analyze.isSuccess ? analyze.data : null;
-  const failedMsg =
-    analyze.isError &&
-    !(analyze.error instanceof ApiError && analyze.error.kind === "aborted")
-      ? `${analyze.variables}: ${analyze.error.message}`
-      : "";
+  // Hàng đợi đang chạy cảnh báo nào (của bất kỳ trang nào gửi): hiện tiến độ ở đầu trang
+  const runningJob = jobs.data?.find((j) =>
+    j.items.some((it) => it.status === "running"),
+  );
+  const waitingTotal = (jobs.data ?? []).reduce((n, j) => n + j.counts.waiting, 0);
+  const failedMsg = analyze.isError
+    ? `${analyze.variables}: ${analyze.error.message}`
+    : "";
 
   return (
     <>
@@ -178,24 +178,18 @@ export function LabAlertsPage() {
         </Link>
       </section>
 
-      {runningId && (
-        <AnalyzeProgress
-          label={`Đang phân tích ${runningId}`}
-          onCancel={() => abortRef.current?.abort()}
+      {runningJob && pendingCount(jobs.data) > 0 && (
+        <JobProgress
+          job={runningJob}
+          title={`Đang phân tích ${
+            runningJob.items.find((it) => it.status === "running")?.alert_ref ?? ""
+          }`}
+          extra={waitingTotal > 0 ? `còn ${waitingTotal} cảnh báo chờ` : undefined}
         />
-      )}
-      {finished && (
-        <p
-          role="status"
-          className="m-0 rounded-lg border border-accent-line bg-info px-4 py-3 text-sm"
-        >
-          Đã phân tích xong {finished.alert_ref}.{" "}
-          <Link to={`/runs/${finished.id}`}>Mở kết quả #{finished.id}</Link>
-        </p>
       )}
       {failedMsg && (
         <ErrorBox
-          title="Phân tích không thành công"
+          title="Không đưa được cảnh báo vào hàng đợi"
           error={new Error(failedMsg)}
         />
       )}
@@ -307,6 +301,7 @@ export function LabAlertsPage() {
             <tbody>
               {rows.map((a) => {
                 const run = a.last_run;
+                const queued = activeItemFor(jobs.data, a.id);
                 const [tone, status] = statusOf(a);
                 const rules = run?.rules ?? [];
                 return (
@@ -392,16 +387,20 @@ export function LabAlertsPage() {
                             Mở
                           </Link>
                         )}
-                        {runningId === a.id ? (
+                        {queued?.status === "running" ? (
                           <Spinner
                             label="Đang chạy"
                             size={14}
                           />
+                        ) : queued ? (
+                          <span className="text-[13px] text-muted">Đang chờ</span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => analyze.mutate(a.id)}
-                            disabled={analyze.isPending}
+                            disabled={
+                              analyze.isPending && analyze.variables === a.id
+                            }
                             aria-label={`${run ? "Phân tích lại" : "Phân tích"} ${a.id}`}
                             className="text-[13px] font-medium text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:text-muted"
                           >
