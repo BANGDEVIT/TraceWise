@@ -3,7 +3,7 @@
 
 llm: # máy chủ tương thích OpenAI (FR-LLM-01)
   base_url: http://localhost:11434/v1 # biến môi trường OLLAMA_HOST (nếu có) sẽ ghi đè
-  model: qwen3.5:4b-q8_0
+  model: qwen3.5:4b
   api_key_env: M3_LLM_API_KEY # tên biến chứa khóa API (Ollama không cần)
   temperature: 0.0
   seed: 42
