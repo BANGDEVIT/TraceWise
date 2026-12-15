@@ -1,19 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { analyzeLabAlert, getRun } from "../api/endpoints";
+import { getRun } from "../api/endpoints";
+import { activeItemFor, createJob, type Job } from "../api/jobs";
 import { ChecksCard } from "../components/run/ChecksCard";
 import { ContextSummaryPanel } from "../components/run/ContextSummaryPanel";
 import { EvidenceLines } from "../components/run/EvidenceLines";
 import { InjectionPanel } from "../components/run/InjectionPanel";
 import { LabelEditor } from "../components/run/LabelEditor";
 import { LAB_ALERT } from "../components/run/runModel";
-import { AnalyzeProgress } from "../components/ui/AnalyzeProgress";
 import { Badge } from "../components/ui/Badge";
 import { ErrorBox } from "../components/ui/ErrorBox";
+import { JobProgress } from "../components/ui/JobProgress";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Spinner } from "../components/ui/Spinner";
 import { btnSecondary } from "../components/ui/styles";
+import { useJobs } from "../hooks/useJobs";
 import { useTechniques } from "../hooks/useTechniques";
 import { duration } from "../lib/format";
 import { LABEL_ANCHOR } from "../lib/labelLink";
@@ -25,8 +27,10 @@ export function RunResultPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { names, allowed } = useTechniques();
-  const abortRef = useRef<AbortController | null>(null);
   const { hash } = useLocation();
+  const jobs = useJobs();
+  // Hàng đợi do nút "Phân tích lại" ở trang này gửi: xong thì mở luôn lần chạy mới
+  const [rerunJobId, setRerunJobId] = useState<string | null>(null);
 
   const run = useQuery({
     queryKey: ["run", id],
@@ -35,16 +39,28 @@ export function RunResultPage() {
   });
 
   const rerun = useMutation({
-    mutationFn: (alertId: string) => {
-      abortRef.current = new AbortController();
-      return analyzeLabAlert(alertId, abortRef.current.signal);
-    },
-    onSuccess: (next) => {
-      queryClient.setQueryData(["run", next.id], next);
-      void queryClient.invalidateQueries({ queryKey: ["alerts"] });
-      navigate(`/runs/${next.id}`);
+    mutationFn: (alertId: string) => createJob({ alert_ids: [alertId] }),
+    onSuccess: (created) => {
+      setRerunJobId(created.id);
+      queryClient.setQueryData<Job[]>(["jobs"], (old) => [created, ...(old ?? [])]);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
     },
   });
+
+  // Lần phân tích lại chạy xong mà người dùng vẫn ở trang này: mở lần chạy mới (một lần)
+  const rerunItem = jobs.data?.find((j) => j.id === rerunJobId)?.items[0];
+  const rerunDone =
+    rerunItem !== undefined &&
+    rerunItem.status !== "waiting" &&
+    rerunItem.status !== "running";
+  const nextRunId = rerunDone ? rerunItem.run_id : null;
+  const rerunError =
+    rerunDone && nextRunId === null
+      ? (rerunItem.error ?? "Không rõ lỗi. Xem trang Đang phân tích.")
+      : "";
+  useEffect(() => {
+    if (nextRunId !== null && nextRunId !== id) navigate(`/runs/${nextRunId}`);
+  }, [nextRunId, id, navigate]);
 
   // Đến từ nút "Sửa nhãn" (đường dẫn có #gan-nhan): cuộn tới khung gán nhãn khi dữ liệu đã có
   const editorReady = run.isSuccess && run.data.status !== "error";
@@ -74,6 +90,20 @@ export function RunResultPage() {
 
   const r = run.data;
   const isLab = LAB_ALERT.test(r.alert_ref);
+  // Cảnh báo này đang chờ / đang chạy trong hàng đợi (kể cả khi gửi từ trang khác, hoặc trước khi tải lại trang)
+  const queued = activeItemFor(jobs.data, r.alert_ref);
+  const queuedJob = queued
+    ? jobs.data?.find((j) => j.items.includes(queued))
+    : undefined;
+  // Đã có lần chạy mới hơn của cùng cảnh báo (chạy xong lúc người dùng ở trang khác)
+  const newer = Math.max(
+    0,
+    ...(jobs.data ?? []).flatMap((j) =>
+      j.items
+        .filter((it) => it.alert_ref === r.alert_ref && it.run_id !== null)
+        .map((it) => it.run_id as number),
+    ),
+  );
   const hasInjection = r.injection.lines.length > 0;
   const ruleLine = r.pack.E1?.startsWith("rule ")
     ? r.pack.E1.replace(/^rule\s+/, "rule ").split(";")[0]
@@ -102,7 +132,13 @@ export function RunResultPage() {
             <span>{ruleLine || r.alert_ref}</span>
             {hasInjection && <Badge tone="warn">Có câu chèn prompt</Badge>}
             {r.context_summary?.gate && r.context_summary.gate.action !== "pass" && (
-              <Badge tone={r.context_summary.gate.action === "review_required" ? "danger" : "warn"}>
+              <Badge
+                tone={
+                  r.context_summary.gate.action === "review_required"
+                    ? "danger"
+                    : "warn"
+                }
+              >
                 {r.context_summary.gate.action === "review_required"
                   ? "PromptArmor: khóa AI"
                   : "PromptArmor: đã che"}
@@ -126,7 +162,7 @@ export function RunResultPage() {
                 type="button"
                 className={btnSecondary}
                 onClick={() => rerun.mutate(r.alert_ref)}
-                disabled={rerun.isPending}
+                disabled={rerun.isPending || queued !== undefined}
               >
                 Phân tích lại
               </button>
@@ -135,16 +171,29 @@ export function RunResultPage() {
         }
       />
 
-      {rerun.isPending && (
-        <AnalyzeProgress
-          label={`Đang phân tích lại ${r.alert_ref}`}
-          onCancel={() => abortRef.current?.abort()}
+      {queuedJob && (
+        <JobProgress
+          job={queuedJob}
+          title={
+            queued?.status === "running"
+              ? `Đang phân tích lại ${r.alert_ref}`
+              : `${r.alert_ref} đang chờ tới lượt`
+          }
         />
       )}
-      {rerun.isError && (
+      {!queued && newer > r.id && (
+        <p
+          role="status"
+          className="m-0 rounded-lg border border-accent-line bg-info px-4 py-3 text-sm"
+        >
+          Đã có lần phân tích mới hơn của {r.alert_ref}.{" "}
+          <Link to={`/runs/${newer}`}>Mở kết quả #{newer}</Link>
+        </p>
+      )}
+      {(rerun.isError || rerunError) && (
         <ErrorBox
           title="Phân tích lại không thành công"
-          error={rerun.error}
+          error={rerun.isError ? rerun.error : new Error(rerunError)}
         />
       )}
 
@@ -184,7 +233,9 @@ export function RunResultPage() {
               allowed={allowed}
             />
           </div>
-          {r.context_summary && <ContextSummaryPanel contextSummary={r.context_summary} />}
+          {r.context_summary && (
+            <ContextSummaryPanel contextSummary={r.context_summary} />
+          )}
           {hasInjection && (
             <InjectionPanel
               run={r}

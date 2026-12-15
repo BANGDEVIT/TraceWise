@@ -5,9 +5,10 @@ alerts.py      /alerts, /alerts/{id}/analyze, /analyze, /alerts/{id}/labels
 runs.py        /runs, /runs/{id}, /runs/{id}/labels
 review.py      /review-queue, /logs
 evaluation.py  /evaluation/batches, /evaluation
+jobs.py        /jobs, /jobs/{id}, /jobs/{id}/cancel, /jobs/{id}/items/{index}/cancel (hàng đợi chạy nền)
 """
 
-from . import alerts, evaluation, review, runs, system
+from . import alerts, evaluation, jobs, review, runs, system
 
 ROUTERS = [
     system.router,
@@ -15,4 +16,5 @@ ROUTERS = [
     runs.router,
     review.router,
     evaluation.router,
+    jobs.router,
 ]

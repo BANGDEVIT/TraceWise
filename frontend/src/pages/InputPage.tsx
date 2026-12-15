@@ -1,14 +1,21 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+} from "react";
 import { Link, useNavigate } from "react-router";
-import { ApiError, errorMessage } from "../api/client";
-import { analyzeUploaded } from "../api/endpoints";
+import { errorMessage } from "../api/client";
+import { cancelJob, createJob, type Job, type JobItemStatus } from "../api/jobs";
 import type { AlertInput } from "../api/types";
 import { UploadIcon } from "../components/layout/icons";
-import { AnalyzeProgress } from "../components/ui/AnalyzeProgress";
 import { Card } from "../components/ui/Card";
+import { JobProgress } from "../components/ui/JobProgress";
 import { PageHeader } from "../components/ui/PageHeader";
 import { btnPrimary, btnSecondary, btnGhost } from "../components/ui/styles";
+import { useJobs } from "../hooks/useJobs";
 import {
   evidenceLineCount,
   MAX_ALERTS,
@@ -17,37 +24,87 @@ import {
   SAMPLE_ALERT,
 } from "../lib/alertInput";
 
-type ItemState = "waiting" | "running" | "done" | "error" | "stopped";
-
-interface QueueItem {
-  key: number;
-  label: string;
-  state: ItemState;
-  runId?: number;
-  message?: string;
-}
-
-const STATE_TEXT: Record<ItemState, string> = {
+const STATE_TEXT: Record<JobItemStatus, string> = {
   waiting: "Đang chờ",
   running: "Đang phân tích",
   done: "Xong",
   error: "Lỗi",
-  stopped: "Đã dừng",
+  cancelled: "Đã bỏ",
 };
+
+/** Mã hàng đợi gửi từ trang này, giữ qua lần tải lại trang (mỗi tab trình duyệt một bản). */
+const JOB_KEY = "tracewise.inputJob";
+
+function loadJobId(): string | null {
+  try {
+    return sessionStorage.getItem(JOB_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveJobId(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(JOB_KEY, id);
+    else sessionStorage.removeItem(JOB_KEY);
+  } catch {
+    // trình duyệt chặn sessionStorage: chỉ mất khả năng nhớ qua lần tải lại
+  }
+}
 
 export function InputPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const jobs = useJobs();
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("");
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const abortRef = useRef<AbortController | null>(null);
+  const [jobId, setJobId] = useState<string | null>(loadJobId);
+  // Chỉ tự mở kết quả khi chính lần bấm này gửi đúng 1 cảnh báo và người dùng vẫn đang ở trang này
+  const autoOpen = useRef(false);
 
   const parsed = parseAlerts(text);
   const first = parsed.alerts[0];
+  // Backend khởi động lại thì không còn hàng đợi này: coi như chưa gửi gì
+  const job: Job | undefined = jobId
+    ? jobs.data?.find((j) => j.id === jobId)
+    : undefined;
+  const busy = job?.active ?? false;
+
+  function rememberJob(id: string | null) {
+    setJobId(id);
+    saveJobId(id);
+  }
+
+  // Một cảnh báo, phân tích xong mà người dùng vẫn ở trang này: mở luôn kết quả
+  useEffect(() => {
+    const only = job?.items.length === 1 ? job.items[0] : undefined;
+    if (autoOpen.current && only?.status === "done" && only.run_id !== null) {
+      autoOpen.current = false;
+      navigate(`/runs/${only.run_id}`);
+    }
+  }, [job, navigate]);
+
+  const submit = useMutation({
+    mutationFn: (alerts: AlertInput[]) => createJob({ alerts }),
+    onSuccess: (created) => {
+      autoOpen.current = created.items.length === 1;
+      rememberJob(created.id);
+      queryClient.setQueryData<Job[]>(["jobs"], (old) => [created, ...(old ?? [])]);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: (id: string) => cancelJob(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["jobs"] }),
+  });
+
+  /** Đổi nội dung: kết quả lần trước không còn khớp, thôi hiện (trừ khi đang chạy). */
+  function resetResult() {
+    if (!busy) rememberJob(null);
+  }
 
   function readFile(file: File | undefined) {
     setFileError("");
@@ -60,7 +117,7 @@ export function InputPage() {
     reader.onload = () => {
       setText(String(reader.result ?? ""));
       setFileName(file.name);
-      setQueue([]);
+      resetResult();
     };
     reader.onerror = () => setFileError(`Không đọc được tệp ${file.name}.`);
     reader.readAsText(file);
@@ -75,67 +132,6 @@ export function InputPage() {
   function onPickFile(e: ChangeEvent<HTMLInputElement>) {
     readFile(e.target.files?.[0]);
     e.target.value = ""; // chọn lại cùng tệp vẫn đọc được
-  }
-
-  function setItem(index: number, change: Partial<QueueItem>) {
-    setQueue((items) =>
-      items.map((item, i) => (i === index ? { ...item, ...change } : item)),
-    );
-  }
-
-  /** Gửi lần lượt từng cảnh báo (backend chỉ chạy một lần gọi Qwen mỗi lúc). */
-  async function analyzeAll(alerts: AlertInput[]) {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setBusy(true);
-    setQueue(
-      alerts.map((a, i) => ({
-        key: i,
-        label: a.id ?? `Cảnh báo ${i + 1} (chưa có id)`,
-        state: "waiting",
-      })),
-    );
-
-    let lastRunId: number | undefined;
-    for (const [i, alert] of alerts.entries()) {
-      if (controller.signal.aborted) {
-        setItem(i, { state: "stopped" });
-        continue;
-      }
-      setItem(i, { state: "running" });
-      try {
-        const run = await analyzeUploaded(alert, controller.signal);
-        queryClient.setQueryData(["run", run.id], run);
-        lastRunId = run.id;
-        setItem(i, { state: "done", runId: run.id, label: run.alert_ref });
-      } catch (error) {
-        const stopped = error instanceof ApiError && error.kind === "aborted";
-        // 502: mô hình lỗi nhưng lần chạy vẫn được lưu, có run_id để xem
-        const detail =
-          error instanceof ApiError
-            ? (error.detail as { run_id?: number } | undefined)
-            : undefined;
-        setItem(i, {
-          state: stopped ? "stopped" : "error",
-          message: stopped
-            ? "Thôi chờ. Backend vẫn chạy xong và lưu vào Nhật ký."
-            : errorMessage(error),
-          runId: detail?.run_id,
-        });
-      }
-    }
-
-    setBusy(false);
-    abortRef.current = null;
-    await queryClient.invalidateQueries({ queryKey: ["alerts"] });
-    // Chỉ một cảnh báo và thành công: mở luôn kết quả
-    if (
-      alerts.length === 1 &&
-      lastRunId !== undefined &&
-      !controller.signal.aborted
-    ) {
-      navigate(`/runs/${lastRunId}`);
-    }
   }
 
   const checks = first
@@ -245,7 +241,7 @@ export function InputPage() {
               onChange={(e) => {
                 setText(e.target.value);
                 setFileName("");
-                setQueue([]);
+                resetResult();
               }}
               placeholder='{"id": "LAB-0029", "rule": {...}, "agent": {...}, "full_log": "..."}'
               className="w-full resize-y rounded-lg border border-border bg-bg px-3.5 py-3 font-mono text-[13px] leading-relaxed text-text placeholder:text-muted"
@@ -265,7 +261,7 @@ export function InputPage() {
                 onClick={() => {
                   setText("");
                   setFileName("");
-                  setQueue([]);
+                  resetResult();
                 }}
                 disabled={busy}
               >
@@ -313,57 +309,72 @@ export function InputPage() {
               </dl>
             )}
 
-            {busy ? (
-              <AnalyzeProgress
-                label={
-                  parsed.alerts.length > 1
-                    ? "Đang phân tích lần lượt"
-                    : "Đang phân tích"
-                }
-                onCancel={() => abortRef.current?.abort()}
+            {job && busy ? (
+              <JobProgress
+                job={job}
+                onCancel={() => cancel.mutate(job.id)}
+                cancelling={cancel.isPending}
               />
             ) : (
               <button
                 type="button"
                 className={`${btnPrimary} min-h-[46px] text-[15px] font-semibold`}
-                disabled={!first}
-                onClick={() => void analyzeAll(parsed.alerts)}
+                disabled={!first || submit.isPending}
+                onClick={() => submit.mutate(parsed.alerts)}
               >
-                {parsed.alerts.length > 1
-                  ? `Phân tích ${parsed.alerts.length} cảnh báo`
-                  : "Phân tích"}
+                {submit.isPending
+                  ? "Đang gửi…"
+                  : parsed.alerts.length > 1
+                    ? `Phân tích ${parsed.alerts.length} cảnh báo`
+                    : "Phân tích"}
               </button>
+            )}
+            {submit.isError && (
+              <p
+                role="alert"
+                className="m-0 rounded-lg border border-danger-line bg-danger-weak px-3 py-2.5 text-sm text-danger"
+              >
+                Không gửi được: {errorMessage(submit.error)}
+              </p>
             )}
             <span className="text-xs text-muted">
               Mỗi lần tối đa {MAX_ALERTS} cảnh báo.
             </span>
           </Card>
 
-          {queue.length > 0 && (
+          {job && (
             <Card className="flex flex-col gap-2">
-              <h2 className="m-0 text-base font-semibold">Kết quả lần này</h2>
+              <h2 className="m-0 flex flex-wrap items-center justify-between gap-2 text-base font-semibold">
+                Kết quả lần này
+                <Link
+                  to="/jobs"
+                  className="text-sm font-medium"
+                >
+                  Xem ở Đang phân tích
+                </Link>
+              </h2>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                {queue.map((item) => (
+                {job.items.map((item) => (
                   <li
-                    key={item.key}
+                    key={item.index}
                     className="flex flex-col gap-1 border-b border-line pb-2 text-sm last:border-b-0"
                   >
                     <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[13px]">{item.label}</span>
+                      <span className="font-mono text-[13px]">{item.alert_ref}</span>
                       <span
                         className={
-                          item.state === "error" ? "text-danger" : "text-text-2"
+                          item.status === "error" ? "text-danger" : "text-text-2"
                         }
                       >
-                        {STATE_TEXT[item.state]}
+                        {STATE_TEXT[item.status]}
                       </span>
                     </span>
-                    {item.message && (
-                      <span className="text-xs text-text-2">{item.message}</span>
+                    {item.error && (
+                      <span className="text-xs text-text-2">{item.error}</span>
                     )}
-                    {item.runId !== undefined && (
-                      <Link to={`/runs/${item.runId}`}>
-                        Mở kết quả #{item.runId}
+                    {item.run_id !== null && (
+                      <Link to={`/runs/${item.run_id}`}>
+                        Mở kết quả #{item.run_id}
                       </Link>
                     )}
                   </li>

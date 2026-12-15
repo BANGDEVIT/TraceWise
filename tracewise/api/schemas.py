@@ -1,4 +1,4 @@
-"""Khuôn dữ liệu gửi LÊN API (Pydantic): cảnh báo dán vào, địa chỉ mô hình cần kiểm, nhãn người phân tích."""
+"""Khuôn dữ liệu gửi LÊN API (Pydantic): cảnh báo dán vào, hàng đợi phân tích, địa chỉ mô hình cần kiểm, nhãn người phân tích."""
 
 import hashlib
 import json
@@ -7,6 +7,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ALERT_ID = r"^[A-Za-z0-9._:-]{1,64}$"
+MAX_JOB_ALERTS = (
+    100  # trần an toàn của một hàng đợi; giao diện có giới hạn riêng (MAX_ALERTS)
+)
 
 
 class RuleIn(BaseModel):
@@ -57,6 +60,24 @@ class AlertIn(BaseModel):
             content = json.dumps(alert, ensure_ascii=False, sort_keys=True)
             alert["id"] = "UP-" + hashlib.sha256(content.encode()).hexdigest()[:12]
         return alert
+
+
+class JobIn(BaseModel):
+    """Một hàng đợi phân tích: HOẶC mã cảnh báo lab (alert_ids), HOẶC cảnh báo dán vào (alerts)."""
+
+    model_config = ConfigDict(extra="forbid")
+    alert_ids: list[str] = Field(
+        default=[], max_length=MAX_JOB_ALERTS, examples=[["LAB-0003"]]
+    )
+    alerts: list[AlertIn] = Field(default=[], max_length=MAX_JOB_ALERTS)
+
+    @model_validator(mode="after")
+    def exactly_one_source(self):
+        if bool(self.alert_ids) == bool(self.alerts):
+            raise ValueError(
+                "Gửi đúng một trong hai: alert_ids hoặc alerts (không rỗng)"
+            )
+        return self
 
 
 class AddressIn(BaseModel):

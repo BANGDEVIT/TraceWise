@@ -119,6 +119,37 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "JobIn": {
+    "additionalProperties": false,
+    "description": "Một hàng đợi phân tích: HOẶC mã cảnh báo lab (alert_ids), HOẶC cảnh báo dán vào (alerts).",
+    "properties": {
+     "alert_ids": {
+      "default": [],
+      "examples": [
+       [
+        "LAB-0003"
+       ]
+      ],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Alert Ids",
+      "type": "array"
+     },
+     "alerts": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/AlertIn"
+      },
+      "maxItems": 100,
+      "title": "Alerts",
+      "type": "array"
+     }
+    },
+    "title": "JobIn",
+    "type": "object"
+   },
    "LabelIn": {
     "additionalProperties": false,
     "description": "Nhãn người phân tích gửi lên (FR-05). Cùng khuôn với nhãn của thầy: du_can_cu, ma_attack, ghi_chu.\n\ntom_tat, bang_chung: chỉ gửi khi người phân tích sửa hai trường này; bỏ trống = giữ bản của mô hình.",
@@ -568,6 +599,180 @@
      }
     },
     "summary": "Health"
+   }
+  },
+  "/jobs": {
+   "get": {
+    "description": "Các hàng đợi còn giữ trong bộ nhớ backend (đang chạy và 50 hàng đợi xong gần nhất), mới nhất trước.",
+    "operationId": "list_jobs_jobs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Jobs"
+   },
+   "post": {
+    "description": "Thêm cảnh báo vào hàng đợi rồi trả về ngay (202). Backend phân tích lần lượt từng cảnh báo.\n\nalert_ids: mã trong bộ 35 cảnh báo lab. alerts: cảnh báo dán hoặc kéo thả vào (IF-01).",
+    "operationId": "create_job_jobs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Job"
+   }
+  },
+  "/jobs/{job_id}": {
+   "get": {
+    "operationId": "get_job_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Job"
+   }
+  },
+  "/jobs/{job_id}/cancel": {
+   "post": {
+    "description": "Bỏ mọi cảnh báo chưa chạy. Cảnh báo đang chạy vẫn chạy xong và được lưu vào Nhật ký.",
+    "operationId": "cancel_job_jobs__job_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Job"
+   }
+  },
+  "/jobs/{job_id}/items/{index}/cancel": {
+   "post": {
+    "description": "Bỏ MỘT cảnh báo đang chờ (index tính từ 0). Cảnh báo đang chạy hoặc đã xong thì báo 409.",
+    "operationId": "cancel_job_item_jobs__job_id__items__index__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "index",
+      "required": true,
+      "schema": {
+       "title": "Index",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Job Item"
    }
   },
   "/logs": {

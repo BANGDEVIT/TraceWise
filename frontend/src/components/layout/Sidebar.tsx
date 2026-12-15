@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
+import { pendingCount } from "../../api/jobs";
+import { useJobsSync } from "../../hooks/useJobs";
 import { useReviewQueue } from "../../hooks/useReviewQueue";
 import { BackendStatus } from "./BackendStatus";
 import { ThemeToggle } from "./ThemeToggle";
 import {
+  ActivityIcon,
   AlertIcon,
   ChartIcon,
   GearIcon,
@@ -19,7 +22,7 @@ interface Item {
   icon: ReactNode;
   tag?: string; // mã SRS hiện mờ bên phải
   end?: boolean; // true: chỉ sáng khi đúng đường dẫn này
-  badge?: boolean; // hiện số "chưa xử lý" (chỉ mục Cần người xem)
+  badge?: "review" | "jobs"; // hiện số: "chưa xử lý" (Cần người xem) hoặc "đang chờ + đang chạy" (Đang phân tích)
 }
 
 const GROUPS: { title: string; items: Item[] }[] = [
@@ -34,7 +37,18 @@ const GROUPS: { title: string; items: Item[] }[] = [
         end: true,
       },
       { to: "/lab", label: "Bộ cảnh báo lab", icon: <AlertIcon />, tag: "35" },
-      { to: "/queue", label: "Cần người xem", icon: <PersonIcon />, badge: true },
+      {
+        to: "/jobs",
+        label: "Đang phân tích",
+        icon: <ActivityIcon />,
+        badge: "jobs",
+      },
+      {
+        to: "/queue",
+        label: "Cần người xem",
+        icon: <PersonIcon />,
+        badge: "review",
+      },
     ],
   },
   {
@@ -53,6 +67,10 @@ const GROUPS: { title: string; items: Item[] }[] = [
 export function Sidebar() {
   const queue = useReviewQueue();
   const open = queue.data?.filter((it) => !it.label).length ?? 0;
+  const jobs = useJobsSync(); // gọi một lần ở đây: phân tích xong thì làm mới số liệu mọi trang
+  const running = pendingCount(jobs.data);
+  const badgeOf = (item: Item) =>
+    item.badge === "review" ? open : item.badge === "jobs" ? running : 0;
 
   return (
     <nav
@@ -96,12 +114,20 @@ export function Sidebar() {
               {item.tag && (
                 <span className="font-mono text-[11px] text-muted">{item.tag}</span>
               )}
-              {item.badge && open > 0 && (
+              {badgeOf(item) > 0 && (
                 <span
-                  aria-label={`${open} chưa xử lý`}
-                  className="rounded-full bg-warn px-2 py-px font-mono text-xs font-medium text-on-warn"
+                  aria-label={
+                    item.badge === "jobs"
+                      ? `${running} cảnh báo đang chờ hoặc đang chạy`
+                      : `${open} chưa xử lý`
+                  }
+                  className={`rounded-full px-2 py-px font-mono text-xs font-medium ${
+                    item.badge === "jobs"
+                      ? "bg-accent text-on-accent"
+                      : "bg-warn text-on-warn"
+                  }`}
                 >
-                  {open}
+                  {badgeOf(item)}
                 </span>
               )}
             </NavLink>
